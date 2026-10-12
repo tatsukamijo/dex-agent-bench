@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+scratch_mcp_test/out.jsonl
+scratch_mcp_test/err.txt
+*.png
+*.mp4

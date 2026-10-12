@@ -1,0 +1,64 @@
+"""Action-space definitions shared by env, scripted expert, MCP server and prompts."""
+import math
+import numpy as np
+
+SIDES = ("left", "right")
+EEF_DIMS = ("x", "y", "z", "yaw", "pitch", "roll")
+# Sharpa Wave joint order (menagerie actuator order), without the side prefix.
+HAND_JOINTS = (
+    "thumb_CMC_FE", "thumb_CMC_AA", "thumb_MCP_FE", "thumb_MCP_AA", "thumb_IP",
+    "index_MCP_FE", "index_MCP_AA", "index_PIP", "index_DIP",
+    "middle_MCP_FE", "middle_MCP_AA", "middle_PIP", "middle_DIP",
+    "ring_MCP_FE", "ring_MCP_AA", "ring_PIP", "ring_DIP",
+    "pinky_CMC", "pinky_MCP_FE", "pinky_MCP_AA", "pinky_PIP", "pinky_DIP",
+)
+HAND_JOINT_RANGE = {  # radians, from the menagerie model
+    "thumb_CMC_FE": (-0.1745, 1.9199), "thumb_CMC_AA": (-0.3491, 0.3491), "thumb_MCP_FE": (-0.5236, 1.3963),
+    "thumb_MCP_AA": (-0.3491, 0.3491), "thumb_IP": (0.0, 1.7453),
+    "index_MCP_FE": (-0.1745, 1.5708), "index_MCP_AA": (-0.3491, 0.3491), "index_PIP": (0.0, 1.7453), "index_DIP": (0.0, 1.3963),
+    "middle_MCP_FE": (-0.1745, 1.5708), "middle_MCP_AA": (-0.3491, 0.3491), "middle_PIP": (0.0, 1.7453), "middle_DIP": (0.0, 1.3963),
+    "ring_MCP_FE": (-0.1745, 1.5708), "ring_MCP_AA": (-0.3491, 0.3491), "ring_PIP": (0.0, 1.7453), "ring_DIP": (0.0, 1.3963),
+    "pinky_CMC": (0.0, 0.2618), "pinky_MCP_FE": (-0.1745, 1.5708), "pinky_MCP_AA": (-0.3491, 0.3491), "pinky_PIP": (0.0, 1.7453), "pinky_DIP": (0.0, 1.3963),
+}
+EEF_BOUNDS = {  # per arm, in that arm's base frame
+    "x": (0.15, 0.75), "y": (-0.35, 0.35), "z": (0.0, 0.5),
+    "yaw": (-math.pi, math.pi), "pitch": (-0.6, 0.6), "roll": (-1.5708, 1.5708),
+}
+
+def eef_dim_names(side):
+    return [f"{side}_{d}" for d in EEF_DIMS]
+
+def hand_dim_names(side):
+    return [f"{side}_{j}" for j in HAND_JOINTS]
+
+# Canonical 56-dim order: left eef(6), left hand(22), right eef(6), right hand(22)
+DIM_NAMES = tuple(eef_dim_names("left") + hand_dim_names("left") + eef_dim_names("right") + hand_dim_names("right"))
+DIM_INDEX = {n: i for i, n in enumerate(DIM_NAMES)}
+N_DIMS = len(DIM_NAMES)
+assert N_DIMS == 56
+
+def dim_bounds(name):
+    side, rest = name.split("_", 1)
+    if rest in EEF_BOUNDS:
+        return EEF_BOUNDS[rest]
+    return HAND_JOINT_RANGE[rest]
+
+BOUNDS_LO = np.array([dim_bounds(n)[0] for n in DIM_NAMES])
+BOUNDS_HI = np.array([dim_bounds(n)[1] for n in DIM_NAMES])
+
+def vec_to_dict(vec, ndigits=4):
+    return {n: round(float(v), ndigits) for n, v in zip(DIM_NAMES, vec)}
+
+def dict_to_vec(d, default=None):
+    """Full 56-vector from a dict; missing entries come from `default` (vector) if given."""
+    out = np.array(default, dtype=float).copy() if default is not None else np.full(N_DIMS, np.nan)
+    for k, v in d.items():
+        out[DIM_INDEX[k]] = float(v)
+    return out
+
+def split_vec(vec):
+    """-> {side: (eef[6], hand[22])}"""
+    return {"left": (vec[0:6], vec[6:28]), "right": (vec[28:34], vec[34:56])}
+
+# Named finger postures (22 values in HAND_JOINTS order) used by the scripted expert.
+HAND_OPEN = np.zeros(22)

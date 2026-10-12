@@ -1,0 +1,13 @@
+[project]
+name = "dexicl"
+version = "0.1.0"
+description = "In-context-learning test bed for bimanual Sharpa Wave manipulation in MuJoCo"
+requires-python = ">=3.11"
+dependencies = ["mujoco>=3.15", "mink", "numpy", "pillow", "imageio", "imageio-ffmpeg", "mcp<2", "scipy", "pyyaml", "daqp"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["dexicl"]
