@@ -97,3 +97,8 @@ SharpaDex is the better of the two large real corpora for this rig because the T
 
 **Recommendation.** Run the reachability pre-pass and the joint-sign FK check this week on DexJoCo-X `pick_bucket` and on one V2D pour sequence (both are < 1 MB per episode and need no account). If DexJoCo-X survives the xArm7 workspace, build Plan A first (same simulator family, scenes shipped, 300 episodes, bimanual tasks available); keep V2D for a licensed bimanual tool-use task and Dexverse-CSI as the quickest complete single-hand pour if its licence is cleared.
 
+
+## 4. Hand-check addendum (2026-10-13, one sample episode + task manifests)
+
+- DexJoCo-X `native.npz` (hanoi scene_000, Sharpa right): `state` (512, 2, 31) at 20 Hz; wrist step 4.3 mm/frame mean, 9.4 mm max, zero held frames; finger step 0.0026 rad mean, 0.12 rad max; `contract.json` lists the 22 joints in exactly Menagerie order (`thumb_CMC_FE ... pinky_DIP`). Side 1 (left) is all zeros in a single-hand task.
+- Episode provenance from the task manifests (Sharpa rows only, 50 per task): `hanoi` 49/50 episodes carry `source_group = .../episode_011` (1 from `episode_004`), i.e. effectively two human demos re-executed across 50 seeds (4 distinct lengths). `bimanual_microwave_cook` is 451 steps in all 50 (source_steps 460), `bimanual_unlock_ipad` has 3 distinct lengths, so those likely also stem from one or a few source demos. `pick_bucket` (13 distinct lengths, 15.2-16.8 s), `hammer_nail` (11) and `bimanual_photograph` (30) look like per-scene recordings. Scene seeds are shared across all 7 hands. Prefer `pick_bucket` / `photograph` when demo diversity matters; treat `hanoi` as ~2 demos.
