@@ -5,3 +5,4 @@ scratch_mcp_test/out.jsonl
 scratch_mcp_test/err.txt
 *.png
 *.mp4
+.claude/daily-reports/
