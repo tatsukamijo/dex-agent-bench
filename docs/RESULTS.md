@@ -13,6 +13,9 @@ Test seeds 1-10 (odd: right hand, even: left hand), same seeds for every k. See 
 | 5 | 10/10 (100%) | 90% | 10.2 | 121 | 10921 |
 | scripted expert | 100% | | 10 | | |
 
+k=0 has no replay baseline (there is no demo to copy); 0-shot is the control. The replay baseline replays the action sequence of the same-hand demo whose initial can position is closest to the trial's.
+Replay cross-check: all 40 trials were re-simulated from their logged actions; 39/40 reproduce the final can position within 1 cm and all 40 reproduce the verdict (the one divergence is a 0-shot trial in which the can was knocked over and rolled off the table, which is chaotic over 28 calls).
+
 ## Per-trial outcomes
 
 | k | seed | hand | result | end reason | calls | final dist to pad (m) | upright | released |

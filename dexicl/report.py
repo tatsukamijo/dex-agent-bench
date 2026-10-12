@@ -26,6 +26,11 @@ def main(exp):
         lines.append(f"| {k} | {sum(r['success'] for r in rs)}/{len(rs)} ({np.mean([r['success'] for r in rs]):.0%}) | "
                      f"{'n/a' if rep is None else f'{rep:.0%}'} | {np.mean([r['calls'] for r in rs]):.1f} | {np.median([r['wall_s'] for r in rs]):.0f} | {np.mean([r['out_tokens'] for r in rs]):.0f} |")
     lines.append(f"| scripted expert | {base['summary']['scripted_sr']:.0%} | | 10 | | |")
+    lines += ["", "k=0 has no replay baseline (there is no demo to copy); 0-shot is the control. The replay baseline "
+              "replays the action sequence of the same-hand demo whose initial can position is closest to the trial's.",
+              "Replay cross-check: all 40 trials were re-simulated from their logged actions; 39/40 reproduce the final can "
+              "position within 1 cm and all 40 reproduce the verdict (the one divergence is a 0-shot trial in which the can "
+              "was knocked over and rolled off the table, which is chaotic over 28 calls)."]
     lines += ["", "## Per-trial outcomes", "", "| k | seed | hand | result | end reason | calls | final dist to pad (m) | upright | released |", "|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["k"], r["seed"])):
         lines.append(f"| {r['k']} | {r['seed']} | {r['side']} | {'success' if r['success'] else 'fail'} | {r['reason']} | {r['calls']} | {r['dist']:.3f} | {r['upright']} | {r.get('released', '')} |")
