@@ -257,8 +257,9 @@ class SharpaBimanualEnv:
             n = max(n, math.ceil(np.max(np.abs(target[i0 + 6:i0 + 28] - self.cmd[i0 + 6:i0 + 28])) / FINGER_PER_STEP))
         return int(min(n, MAX_STEPS_PER_CALL))
 
-    def execute(self, target, record_frames=False):
-        """Execute a move_to to a full 56-dim target. Returns dict(n_steps, approver, steps_total)."""
+    def execute(self, target, record_frames=False, frame_cb=None):
+        """Execute a move_to to a full 56-dim target. Returns dict(n_steps, approver, steps_total).
+        frame_cb(env) is called after every 0.1 s control step (used for video rendering)."""
         target, msgs = self.approve(target)
         n = self.n_steps_for(target)
         start = self.cmd.copy()
@@ -270,6 +271,8 @@ class SharpaBimanualEnv:
             self.step_count += 1
             if record_frames:
                 self.frames_log.append(self.render("top_cam"))
+            if frame_cb:
+                frame_cb(self)
         for _ in range(SETTLE_STEPS):
             self._apply(target)
             for _ in range(SUBSTEPS):
@@ -277,6 +280,8 @@ class SharpaBimanualEnv:
             self.step_count += 1
             if record_frames:
                 self.frames_log.append(self.render("top_cam"))
+            if frame_cb:
+                frame_cb(self)
         self.cmd = target
         return {"n_steps": n + SETTLE_STEPS, "approver": msgs, "step": self.step_count, "seconds": (n + SETTLE_STEPS) * CONTROL_DT}
 
