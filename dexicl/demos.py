@@ -22,6 +22,7 @@ def record_demo(env, seed, side, out):
     steps = []
 
     def save_obs(obs, idx):
+        Image.fromarray(obs["composite"]).save(out / f"obs_{idx:02d}.png")
         for cam in CAMERAS:
             Image.fromarray(obs["images"][cam]).save(out / f"obs_{idx:02d}_{cam}.png")
         return {"step": obs["step"], "text": obs["text"], "state": obs["state"], "object_pos": obs["object_pos"]}
@@ -65,17 +66,15 @@ def demo_blocks(demo, index, img_block):
     for s_i, st in enumerate(j["steps"]):
         obs = st["obs"]
         blocks.append({"type": "text", "text": f"[Demo {index}, decision {s_i}] " + obs["text"]})
-        for cam in CAMERAS:
-            blocks.append({"type": "text", "text": f"camera '{cam}' (step {obs['step']}):"})
-            blocks.append(img_block((demo["dir"] / f"obs_{s_i:02d}_{cam}.png").read_bytes()))
+        blocks.append({"type": "text", "text": f"cameras top_cam | left_cam | right_cam (step {obs['step']}):"})
+        blocks.append(img_block((demo["dir"] / f"obs_{s_i:02d}.png").read_bytes()))
         act = st["action"]
         blocks.append({"type": "text", "text": "expert move_to(" + json.dumps({"targets": act["targets"], "note": act["note"]}) + ")"
                        + f"\n-> executing move_to over {st['report']['n_steps']} steps ({st['report']['seconds']:.1f}s)"})
     fin = j["final"]
     blocks.append({"type": "text", "text": f"[Demo {index}, final observation] " + fin["obs"]["text"]})
-    for cam in CAMERAS:
-        blocks.append({"type": "text", "text": f"camera '{cam}' (step {fin['obs']['step']}):"})
-        blocks.append(img_block((demo["dir"] / f"obs_{len(j['steps']):02d}_{cam}.png").read_bytes()))
+    blocks.append({"type": "text", "text": f"cameras top_cam | left_cam | right_cam (step {fin['obs']['step']}):"})
+    blocks.append(img_block((demo["dir"] / f"obs_{len(j['steps']):02d}.png").read_bytes()))
     blocks.append({"type": "text", "text": "expert done(" + json.dumps(fin["action"]["done"]) + ")\n-> Trial ended (done). Outcome: success."})
     return blocks
 

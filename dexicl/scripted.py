@@ -24,6 +24,7 @@ CLOSED = dict(thumb=(1.3, 0.0, 0.9, 0.0, 0.7), fingers=(1.0, 1.4, 0.8), pinky_cm
 HOVER_Z = 0.20
 GRASP_Z = OBJECT_HALF_H + 0.005     # grasp point at the can's mid-height
 APPROACH_DIST = 0.12
+OVERSHOOT = 0.02        # advance slightly past the can centre so the palm seats the can against itself
 LIFT_Z = 0.22
 PLACE_Z = OBJECT_HALF_H + 0.02
 
@@ -63,16 +64,17 @@ class ScriptedExpert:
         open_p = posture(side=s, **OPEN)
         closed_p = posture(side=s, **CLOSED)
         pre = obj - APPROACH_DIST * n
+        seat = obj + OVERSHOOT * n
         steps = [
             (self._target(self._eef(np.r_[pre[:2], HOVER_Z], yaw), open_p),
              f"The red can stands on the table ahead of the {s} hand; the blue target pad is further forward. Moving the open {s} hand up and over to a point behind the can, palm facing forward toward it."),
             (self._target(self._eef(np.r_[pre[:2], GRASP_Z], yaw), open_p),
              f"The {s} hand is above the pre-grasp point behind the can. Lowering the open hand to the can's mid-height so the palm faces its near side."),
-            (self._target(self._eef(np.r_[obj[:2], GRASP_Z], yaw), open_p),
-             f"The open {s} palm is at can height a few centimetres behind the can. Advancing straight forward so the can sits against the palm between the fingers and thumb."),
-            (self._target(self._eef(np.r_[obj[:2], GRASP_Z], yaw), closed_p),
+            (self._target(self._eef(np.r_[seat[:2], GRASP_Z], yaw), open_p),
+             f"The open {s} palm is at can height a few centimetres behind the can. Advancing straight forward until the can is seated against the palm between the fingers and thumb."),
+            (self._target(self._eef(np.r_[seat[:2], GRASP_Z], yaw), closed_p),
              f"The can is against the {s} palm. Curling all four fingers around the can's far side and flexing the thumb down over it to enclose it."),
-            (self._target(self._eef(np.r_[obj[:2], LIFT_Z], yaw), closed_p),
+            (self._target(self._eef(np.r_[seat[:2], LIFT_Z], yaw), closed_p),
              f"The fingertips report contact and the can is enclosed in the {s} hand. Lifting straight up."),
             (self._target(self._eef(np.r_[tgt[:2], LIFT_Z], yaw), closed_p),
              f"The can is held up in the {s} hand. Carrying it over to the blue target pad."),

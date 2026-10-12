@@ -26,7 +26,7 @@ def set_base_height(z):
     ARM_BASE["right"] = np.array([0.0, -BASE_Y, z])
 # Grasp point in the hand (wrist_site) frame: in front of the palm (palm faces +x), where an enclosed
 # object's centre sits (palm surface at x=0.025, plus half an object), between the wrist and the finger MCPs.
-GRASP_SITE_LOCAL = np.array([0.05, 0.0, 0.08])
+GRASP_SITE_LOCAL = np.array([0.05, 0.0, 0.09])
 # Bracket mount: hand x (palm normal) -> flange z, hand y -> flange y, hand z (fingers) -> -flange x.
 # That is a -90 deg rotation about the flange y axis; it puts "palm down, fingers forward" at Panda's natural joint-7 angle.
 HAND_MOUNT_QUAT = np.array([np.sqrt(0.5), 0.0, -np.sqrt(0.5), 0.0])
@@ -84,12 +84,12 @@ BASE_XML = """
     <light pos="1.2 -1.0 1.8" dir="-0.5 0.5 -1" diffuse="0.2 0.2 0.2" castshadow="false"/>
     <light pos="1.2 1.0 1.8" dir="-0.5 -0.5 -1" diffuse="0.2 0.2 0.2" castshadow="false"/>
     <geom name="floor" type="plane" size="4 4 0.1" material="floor_mat" pos="0 0 -0.75"/>
-    <geom name="table" type="box" size="0.45 0.6 0.02" pos="0.45 0 -0.02" material="table_mat" friction="1.0 0.005 0.0001"/>
+    <geom name="table" type="box" size="0.45 0.6 0.02" pos="0.45 0 -0.02" material="table_mat" friction="0.4 0.005 0.0001"/>
     <geom name="rail" type="box" size="0.08 0.6 0.02" pos="-0.08 0 -0.02" material="rail_mat"/>
     <camera name="top_cam" pos="0.45 0 1.25" xyaxes="0 -1 0 1 0 0" fovy="55"/>
     <body name="object" pos="0.45 -0.35 0.05">
       <freejoint name="object_joint"/>
-      <geom name="object_geom" type="cylinder" size="0.026 0.05" material="cube_mat" mass="0.10" friction="1.2 0.01 0.001" condim="4" solref="0.005 1" priority="1"/>
+      <geom name="object_geom" type="cylinder" size="0.026 0.05" material="cube_mat" mass="0.10" friction="0.4 0.005 0.0001" condim="4" solref="0.005 1"/>
       <geom name="object_stripe" type="cylinder" size="0.0262 0.006" pos="0 0 0.03" rgba="1 1 1 1" contype="0" conaffinity="0" mass="0"/>
     </body>
     <geom name="target_left" type="box" size="0.06 0.06 0.0005" pos="0.60 0.18 0.0005" material="target_mat" contype="0" conaffinity="0"/>
@@ -120,6 +120,12 @@ def build_spec(arm_name=None):
         hand = mujoco.MjSpec.from_file(str(MEN / "sharpa_wave" / f"{side}_hand.xml"))
         for k in list(hand.keys):
             hand.delete(k)
+        # High-friction, torsional-friction contacts on the hand's collision geometry (object/table friction is lower,
+        # so pushed objects slide instead of tipping while grasps stay firm; MuJoCo takes the max over the pair).
+        for g in hand.geoms:
+            if g.contype != 0 or g.conaffinity != 0:
+                g.friction = [1.5, 0.01, 0.0001]
+                g.condim = 4
         # Bracket: rotate the hand root relative to the arm's attachment site, then attach at that site.
         hand.body(f"{side}_hand_C_MC").quat = HAND_MOUNT_QUAT.tolist()
         spec.attach(hand, prefix=f"{side}_hand/", site=spec.site(f"{side}_arm/attachment_site"))

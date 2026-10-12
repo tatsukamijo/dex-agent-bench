@@ -23,17 +23,18 @@ def trial_dir(exp, k, seed):
 
 
 def utilization(exp):
-    """Highest five-hour utilization reported by the most recent trials."""
-    best = (0.0, 0)
+    """(five_hour utilization, mtime, five_hour reset, seven_day utilization) from the most recent trial."""
+    best = (0.0, 0, 0, 0.0)
     for p in Path(exp).glob("k*/s*/trial.json"):
         try:
             t = json.loads(p.read_text())
             rl = (t.get("rate_limit") or {}).get("unifiedWindows", {})
             u = rl.get("five_hour", {}).get("utilization", 0.0)
             reset = rl.get("five_hour", {}).get("resetsAt", 0)
+            u7 = rl.get("seven_day", {}).get("utilization", 0.0)
             ts = p.stat().st_mtime
             if ts > best[1]:
-                best = (u, ts, reset)
+                best = (u, ts, reset, u7)
         except Exception:
             pass
     return best
@@ -50,6 +51,7 @@ def main():
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--demo-dir", default=str(ROOT / "data" / "demos"))
     ap.add_argument("--pause-above", type=float, default=0.85, help="pause when five-hour utilization exceeds this")
+    ap.add_argument("--stop-seven-day-above", type=float, default=0.85, help="hard stop when seven-day utilization exceeds this")
     ap.add_argument("--partial", action="store_true")
     a = ap.parse_args()
     jobs = [(k, s) for k in a.ks for s in a.seeds if not (trial_dir(a.exp, k, s) / "trial.json").exists()]
@@ -68,8 +70,11 @@ def main():
         while pending or futs:
             # throttle on rate limit
             u = utilization(a.exp)
+            if u[3] >= a.stop_seven_day_above and pending:
+                print(f"seven-day utilization {u[3]:.2f} >= {a.stop_seven_day_above}; stopping the sweep (minimal-experiment policy)", flush=True)
+                pending = []
             if u[0] >= a.pause_above and pending:
-                wait = max(60, int(u[2] - time.time()) + 30) if len(u) > 2 else 600
+                wait = max(60, int(u[2] - time.time()) + 30)
                 print(f"five-hour utilization {u[0]:.2f} >= {a.pause_above}; pausing {wait}s", flush=True)
                 time.sleep(min(wait, 1800))
                 continue

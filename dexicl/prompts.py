@@ -55,10 +55,11 @@ sits 5 cm behind the grasp point. Each arm reaches about 0.70 m from its base.
 An inverse-kinematics layer converts targets into joint motion; targets are interpolated over several
 0.1 s control steps and the approver limits each call to 0.25 m of travel and 1.0 rad of rotation,
 so prefer modest steps and re-check the observation after each motion.
-Cameras: 'top_cam' is a fixed overhead camera looking straight down at the table (image top = forward
-+x, away from the robot bases; image right = the robot's right, -y). 'left_cam' / 'right_cam' are
-mounted on the top of each hand's wrist, looking down over the palm toward the grasp point.
-The table has a checkerboard of 10 cm squares.
+Cameras: each observation carries one image that tiles three 224x224 camera views side by side, labelled
+'top_cam' | 'left_cam' | 'right_cam'. 'top_cam' is a fixed overhead camera looking straight down at the
+table (image top = forward +x, away from the robot bases; image right = the robot's right, -y).
+'left_cam' / 'right_cam' are mounted on the top of each hand's wrist, looking down over the palm toward the
+grasp point. The table has a checkerboard of 10 cm squares.
 
 State layout: ``state[arm_joint_pos]`` lists the 7 arm joint angles per arm; ``state[eef_state]`` gives the
 grasp-point pose of each arm in its base frame (the same 12 quantities you command); ``state[<side>_hand_joint_pos]``

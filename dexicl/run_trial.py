@@ -28,10 +28,10 @@ def initial_observation(seed, side, out):
     env = SharpaBimanualEnv()
     obs = env.reset(seed=seed, side=side)
     blocks = [{"type": "text", "text": "Current observation (trial start).\n" + obs["text"].split("\n", 1)[1]}]
-    for cam in CAMERAS:
-        Image.fromarray(obs["images"][cam]).save(out / f"obs_0000_{cam}.png")
-        blocks.append({"type": "text", "text": f"camera '{cam}' (step 0):"})
-        blocks.append(img_block(obs["images"][cam]))
+    Image.fromarray(obs["composite"]).save(out / "obs_0000.png")
+    blocks.append({"type": "text", "text": "cameras top_cam | left_cam | right_cam (step 0):"})
+    blocks.append(img_block(obs["composite"]))
+    (out / "obs_0000.txt").write_text(obs["text"])
     info = {"instruction": env.instruction, "object_init": env.object_init}
     env.renderer.close()
     return blocks, info
@@ -130,7 +130,10 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
     sim_result = json.loads(res_path.read_text()) if res_path.exists() else None
     if sim_result is None:
         sim_result = replay_score(out, seed, side)
-    summary = {**config, "returncode": rc, "wall_s": round(time.time() - t0, 1), "n_tool_calls": len(calls),
+    init_match = None
+    if (out / "server_obs_0000.txt").exists():   # state text must match exactly; pixels may differ by GPU nondeterminism
+        init_match = (out / "server_obs_0000.txt").read_text() == (out / "obs_0000.txt").read_text()
+    summary = {**config, "returncode": rc, "wall_s": round(time.time() - t0, 1), "n_tool_calls": len(calls), "init_match": init_match,
                "calls": [c["name"] for c in calls], "usage": usage, "rate_limit": rate, "claude_result": result,
                "final_text": texts[-1][:2000] if texts else "", "sim": sim_result,
                "success": bool(sim_result and sim_result.get("success"))}

@@ -27,7 +27,9 @@ STATE = {"env": None, "calls": 0, "ended": False, "log": []}
 def env():
     if STATE["env"] is None:
         e = SharpaBimanualEnv()
-        e.reset(seed=SEED, side=SIDE)
+        obs = e.reset(seed=SEED, side=SIDE)
+        (TRIAL_DIR / "server_obs_0000.png").write_bytes(png(obs["composite"]))
+        (TRIAL_DIR / "server_obs_0000.txt").write_text(obs["text"])
         STATE["env"] = e
     return STATE["env"]
 
@@ -42,11 +44,10 @@ def obs_blocks(e, approver_msgs=(), prefix=""):
     obs = e.observe(approver_msgs)
     step = obs["step"]
     blocks = [prefix + obs["text"]]
-    for cam in CAMERAS:
-        data = png(obs["images"][cam])
-        (TRIAL_DIR / f"obs_{step:04d}_{cam}.png").write_bytes(data)
-        blocks.append(f"camera '{cam}' (step {step}):")
-        blocks.append(Image(data=data, format="png"))
+    data = png(obs["composite"])
+    (TRIAL_DIR / f"obs_{step:04d}.png").write_bytes(data)
+    blocks.append(f"cameras top_cam | left_cam | right_cam (step {step}):")
+    blocks.append(Image(data=data, format="png"))
     return blocks, obs
 
 

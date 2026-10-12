@@ -3,6 +3,7 @@ import math
 import numpy as np
 import mujoco
 import mink
+from PIL import Image, ImageDraw
 
 from . import actions as A
 from . import scene as SC
@@ -343,8 +344,21 @@ class SharpaBimanualEnv:
     def observe(self, approver_msgs=()):
         state = self.state_dict()
         images = {c: self.render(c) for c in CAMERAS} if self.renderer is not None else {}
-        return {"state": state, "text": self.state_text(state, approver_msgs), "images": images, "step": self.step_count,
-                "object_pos": self.data.xpos[self.obj_body].round(4).tolist()}
+        comp = composite(images, self.step_count) if images else None
+        return {"state": state, "text": self.state_text(state, approver_msgs), "images": images, "composite": comp,
+                "step": self.step_count, "object_pos": self.data.xpos[self.obj_body].round(4).tolist()}
+
+    def hand_object_contact(self):
+        """True if any geom of either hand touches the object."""
+        m, d = self.model, self.data
+        for i in range(d.ncon):
+            c = d.contact[i]
+            if self.obj_geom in (c.geom1, c.geom2):
+                other = c.geom2 if c.geom1 == self.obj_geom else c.geom1
+                bname = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[other]) or ""
+                if "_hand/" in bname:
+                    return True
+        return False
 
     # ---------------- scoring ----------------
     def object_pos(self):
@@ -357,14 +371,31 @@ class SharpaBimanualEnv:
         resting = p[2] < OBJECT_HALF_H + 0.03
         slow = np.linalg.norm(self.data.qvel[self.obj_vadr:self.obj_vadr + 3]) < 0.05
         upright = self.data.xmat[self.obj_body].reshape(3, 3)[2, 2] > 0.8
-        return bool(in_zone and resting and slow and upright)
+        released = not self.hand_object_contact()
+        return bool(in_zone and resting and slow and upright and released)
 
     def metrics(self):
         p = self.object_pos()
         tgt = TARGET_POS[self.side]
         return {"object_pos": p.round(4).tolist(), "dist_to_target": float(np.linalg.norm(p[:2] - tgt[:2])),
                 "object_height": float(p[2]), "upright": bool(self.data.xmat[self.obj_body].reshape(3, 3)[2, 2] > 0.8),
-                "success": self.success(), "steps": self.step_count}
+                "released": not self.hand_object_contact(), "success": self.success(), "steps": self.step_count}
+
+
+LABEL_H = 14
+
+
+def composite(images, step):
+    """Tile the three camera views side by side with a label bar: [top_cam | left_cam | right_cam]."""
+    tiles = []
+    for cam in CAMERAS:
+        arr = images[cam]
+        h, w = arr.shape[:2]
+        im = Image.new("RGB", (w, h + LABEL_H), (20, 20, 20))
+        im.paste(Image.fromarray(arr), (0, LABEL_H))
+        ImageDraw.Draw(im).text((3, 1), f"{cam} (step {step})", fill=(255, 255, 255))
+        tiles.append(np.array(im))
+    return np.concatenate(tiles, axis=1)
 
 
 def _fmt(vals, nd=4):
