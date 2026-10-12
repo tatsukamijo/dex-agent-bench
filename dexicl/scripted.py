@@ -22,7 +22,7 @@ OPEN = dict(thumb=(0.0, 0.0, 0.0, 0.0, 0.0), fingers=(0.0, 0.0, 0.0))
 CLOSED = dict(thumb=(1.3, 0.0, 0.9, 0.0, 0.7), fingers=(1.0, 1.4, 0.8), pinky_cmc=0.1)
 
 HOVER_Z = 0.20
-GRASP_Z = OBJECT_HALF_H + 0.005     # grasp point at the can's mid-height
+GRASP_Z = OBJECT_HALF_H + 0.02      # grasp point 2 cm above the can centre (fingers wrap the upper half, thumb on top)
 APPROACH_DIST = 0.12
 OVERSHOOT = 0.02        # advance slightly past the can centre so the palm seats the can against itself
 LIFT_Z = 0.22
