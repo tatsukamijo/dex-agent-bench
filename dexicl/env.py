@@ -332,7 +332,7 @@ class SharpaBimanualEnv:
             eef += [f"{s}_{n}={v:.4f}" for n, v in zip(A.EEF_DIMS, st[f"{s}_eef"])]
         lines.append("state[eef_state]: " + " ".join(eef))
         for s in A.SIDES:
-            lines.append(f"state[{s}_hand_joint_pos]: " + " ".join(f"{s}_{j}={v:.3f}" for j, v in zip(A.HAND_JOINTS, st[f"{s}_hand_joint_pos"])))
+            lines.append(f"state[{s}_hand_joint_pos]: " + _fmt(st[f"{s}_hand_joint_pos"], 3))
         lines.append("state[arm_joint_eff]: left=" + _fmt(st["left_arm_joint_eff"], 2) + " right=" + _fmt(st["right_arm_joint_eff"], 2))
         for s in A.SIDES:
             lines.append(f"state[{s}_fingertip_force_N]: " + " ".join(f"{k}={v:.2f}" for k, v in st[f"{s}_fingertip_force"].items()))

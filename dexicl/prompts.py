@@ -60,6 +60,9 @@ Cameras: 'top_cam' is a fixed overhead camera looking straight down at the table
 mounted on the top of each hand's wrist, looking down over the palm toward the grasp point.
 The table has a checkerboard of 10 cm squares.
 
+State layout: ``state[arm_joint_pos]`` lists the 7 arm joint angles per arm; ``state[eef_state]`` gives the
+grasp-point pose of each arm in its base frame (the same 12 quantities you command); ``state[<side>_hand_joint_pos]``
+lists the 22 measured finger joint angles of that hand in exactly the joint order given above.
 Fingertip force: ``state[<side>_fingertip_force_N]`` is the contact normal force (N) measured on each
 fingertip's tactile pad; non-zero values mean that fingertip is touching something. ``state[arm_joint_eff]``
 is the per-joint actuator torque (N·m) of each arm; it includes gravity load."""

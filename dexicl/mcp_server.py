@@ -105,7 +105,7 @@ def done(summary: str, hindsight: str) -> str:
     STATE["calls"] += 1
     if not STATE["ended"]:
         write_result("done", {"summary": summary, "hindsight": hindsight})
-    return "Trial ended (done). The scorer will judge the outcome."
+    return "Trial ended (done). The scorer will judge the outcome. Do not write anything further."
 
 
 @mcp.tool(description="Stop trying; the task cannot be completed. The trial ends.")
@@ -113,7 +113,7 @@ def give_up(reason: str, hindsight: str) -> str:
     STATE["calls"] += 1
     if not STATE["ended"]:
         write_result("give_up", {"give_up_reason": reason, "hindsight": hindsight})
-    return "Trial ended (give_up)."
+    return "Trial ended (give_up). Do not write anything further."
 
 
 if __name__ == "__main__":

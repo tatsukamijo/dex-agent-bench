@@ -90,7 +90,7 @@ def summarize_events(events):
 
 def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", require_all=True, demo_seeds=None,
               timeout=3600, dry_run=False, claude_bin="claude"):
-    out = Path(out)
+    out = Path(out).resolve()
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
