@@ -95,7 +95,7 @@ def move_to(targets: dict, note: str) -> list:
     blocks, obs = obs_blocks(e, rep["approver"])
     log_step({"call": STATE["calls"], "step": obs["step"], "targets": A.vec_to_dict(e.cmd), "requested": targets, "note": note,
               "n_steps": rep["n_steps"], "approver": rep["approver"], "state": obs["state"], "object_pos": obs["object_pos"],
-              "success_now": e.success()})
+              "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {})})
     report = f"executing move_to over {rep['n_steps']} steps ({rep['seconds']:.1f}s)\n\n"
     blocks[0] = report + blocks[0]
     return blocks

@@ -4,6 +4,65 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+TASK = __import__("os").environ.get("DEXICL_TASK", "can")
+
+
+def main_microwave(exp, out=None):
+    """docs/RESULTS_MICROWAVE.md from runs/<exp>/results.csv (written by run_sweep.aggregate)."""
+    exp = Path(exp)
+    rows = list(csv.DictReader(open(exp / "results.csv")))
+    for r in rows:
+        r["k"] = int(r["k"]); r["seed"] = int(r["seed"]); r["success"] = r["success"] == "True"; r["calls"] = int(r["calls"])
+        r["out_tokens"] = int(r["out_tokens"]); r["cache_read"] = int(r["cache_read"]); r["wall_s"] = float(r["wall_s"])
+        r["door_angle"] = float(r["door_angle"]) if r.get("door_angle") not in (None, "", "None") else float("nan")
+    ks = sorted({r["k"] for r in rows})
+    lines = ["# Results: microwave task (DexJoCo-X scene, human teleop demos) with Claude Fable 5.1", "",
+             "Policy: `claude-fable-5-1` (effort medium) via headless Claude Code, 40-call budget, all 56 action dims per call, "
+             "bimanual. Demos = DexJoCo-X human teleop episodes re-executed as 22-23 move_to calls (see `docs/MICROWAVE.md`).", "",
+             "## Success rate vs number of in-context demonstrations", "",
+             "| k demos | success | door opened | hot dog inside at end | START pressed | mean calls | median wall s | mean cache-read tokens |", "|---|---|---|---|---|---|---|---|"]
+    for k in ks:
+        rs = [r for r in rows if r["k"] == k]
+        opened = sum(1 for r in rs if _opened(exp, r))
+        lines.append(f"| {k} | {sum(r['success'] for r in rs)}/{len(rs)} ({np.mean([r['success'] for r in rs]):.0%}) | {opened}/{len(rs)} | "
+                     f"{sum(r['inside'] == 'True' for r in rs)}/{len(rs)} | {sum(r['pressed'] == 'True' for r in rs)}/{len(rs)} | "
+                     f"{np.mean([r['calls'] for r in rs]):.1f} | {np.median([r['wall_s'] for r in rs]):.0f} | {np.mean([r['cache_read'] for r in rs])/1e6:.1f}M |")
+    lines += ["", "## Per-trial outcomes", "", "| k | seed | result | end reason | calls | door angle at end (rad) | door opened | hot dog lifted | inside | pressed |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda r: (r["k"], r["seed"])):
+        lines.append(f"| {r['k']} | {r['seed']} | {'success' if r['success'] else 'fail'} | {r['reason']} | {r['calls']} | {r['door_angle']:.2f} | "
+                     f"{_opened(exp, r)} | {_lifted(exp, r)} | {r['inside']} | {r['pressed']} |")
+    lines += ["", "## Give-up reasons / final notes of failed trials", ""]
+    for r in sorted(rows, key=lambda r: (r["k"], r["seed"])):
+        if r["success"]:
+            continue
+        t = json.loads((_tdir(exp, r) / "trial.json").read_text()); sim = t.get("sim") or {}
+        lines.append(f"- k={r['k']} seed {r['seed']}: reason={r['reason']}. " + (f"give_up: {sim.get('give_up_reason')!s:.400}" if sim.get("give_up_reason") else f"final note: {t.get('final_text', '')[:300]}"))
+    lines += ["", "## Token use", "", f"Total over {len(rows)} trials: cache-read {sum(r['cache_read'] for r in rows)/1e6:.1f}M, output {sum(r['out_tokens'] for r in rows)/1e3:.0f}k tokens."]
+    out = Path(out) if out else ROOT / "docs" / "RESULTS_MICROWAVE.md"
+    out.write_text("\n".join(lines) + "\n")
+    print("\n".join(lines[:16]))
+
+
+def _tdir(exp, r):
+    return exp / f"k{r['k']}" / f"s{r['seed']:02d}_{r['side']}"
+
+
+def _steps(exp, r):
+    p = _tdir(exp, r) / "steps.jsonl"
+    return [json.loads(l) for l in open(p)] if p.exists() else []
+
+
+def _opened(exp, r):
+    """Door angle below -0.5 rad at some logged step (the step log stores the state text only, so use eef/door from metrics if present)."""
+    return any(s.get("door_angle", 0) < -0.5 for s in _steps(exp, r))
+
+
+def _lifted(exp, r):
+    st = _steps(exp, r)
+    if not st:
+        return False
+    z0 = st[0].get("object_pos", [0, 0, 0])[2]
+    return any(s.get("object_pos", [0, 0, 0])[2] > z0 + 0.05 for s in st)
 
 
 def main(exp):
@@ -54,4 +113,7 @@ def main(exp):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else ROOT / "runs" / "fable_main")
+    if TASK == "microwave":
+        main_microwave(sys.argv[1] if len(sys.argv) > 1 else ROOT / "runs" / "mw_main")
+    else:
+        main(sys.argv[1] if len(sys.argv) > 1 else ROOT / "runs" / "fable_main")
