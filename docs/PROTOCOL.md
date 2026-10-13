@@ -5,6 +5,8 @@ high-dimensional dexterous manipulation. The interaction protocol mirrors the `a
 inspect-robots framework as seen in the referenced transcript
 (`openai.robocurve.org/gpt-6-astra/runs/transcripts/rig-4_2da7cfde`, embodiment `yam_arms`, policy
 model `claude-fable-5`, 20-call budget, `move_to`/`done`/`give_up` tools). Deviations are listed at the end.
+This file describes task 1 (can pick-and-place on the xArm7 rig). Task 2 (microwave, DexJoCo-X Panda scene, human
+teleop demos) keeps the same protocol and is described in `docs/MICROWAVE.md`.
 
 ## Rig
 

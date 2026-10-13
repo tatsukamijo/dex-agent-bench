@@ -5,7 +5,9 @@ arms from a handful of expert demonstrations given purely in context? This repo 
 bed (two xArm7 + Sharpa Wave hands, pick-and-place of a can), a scripted expert that records demos, and an
 evaluation harness that runs the VLM as a closed-loop tool-calling policy through headless Claude Code.
 
-See `docs/PROTOCOL.md` for the full protocol and `docs/RESULTS.md` for results.
+See `docs/PROTOCOL.md` for the full protocol and `docs/RESULTS.md` for results of task 1 (can pick-and-place).
+Task 2, a bimanual microwave task on the DexJoCo-X scene with *human teleop* demonstrations, is described in
+`docs/MICROWAVE.md` (dataset search that led to it: `docs/DATASET_SEARCH.md`). Select it with `DEXICL_TASK=microwave`.
 
 ## Layout
 
@@ -21,6 +23,9 @@ dexicl/run_trial.py   one trial: builds the prompt, launches `claude -p`, parses
 dexicl/run_sweep.py   k x seeds sweep with worker pool, rate-limit throttling and aggregation
 dexicl/baselines.py   scripted expert + nearest-demo replay baselines
 dexicl/viewer.py      HTML transcript per trial + experiment index
+dexicl/tasks.py       task switch (DEXICL_TASK=can|microwave): env class, cameras, demo dir, call budget
+dexicl/mw_env.py      MicrowaveEnv: DexJoCo-X Panda + Sharpa scene, same IK/approver/observation protocol
+dexicl/mw_demos.py    convert DexJoCo-X human teleop episodes into chunked move_to demos (data/demos_microwave)
 data/demos/           recorded demos (symlink to /kadokawa-share/kamijo/dex_icl_vlm/data)
 runs/                 trial logs (symlink to /kadokawa-share/kamijo/dex_icl_vlm/runs)
 ```
