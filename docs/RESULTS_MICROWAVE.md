@@ -21,7 +21,7 @@ closed and the hot dog inside (the DexJoCo success rule).
 Replay check: re-simulating the logged actions reproduces the verdict of all 12 trials.
 
 Nearest-demo replay baseline (`dexicl/mw_baselines.py`): for each test seed, the chunked move_to sequence of the demo whose hot dog
-position and table height are closest is replayed verbatim. It succeeds exactly when the hot dog offset is small: seed 1 -> scene_003 (fail, offset 30 mm), seed 2 -> scene_001 (success, offset 14 mm), seed 3 -> scene_000 (fail, offset 33 mm), seed 4 -> scene_004 (success, offset 10 mm), seed 5 -> scene_001 (fail, offset 73 mm), seed 6 -> scene_002 (fail, offset 3 mm). The VLM at k=3 matches the replay rate (2/6) but on different seeds: it succeeded on seeds 1 and 6, where verbatim replay
+position and table height are closest is replayed verbatim. It succeeds only when both the hot dog offset (<= 1.4 cm) and the table-height difference (<= 1.5 cm) are small: seed 1 -> scene_003 (fail, offset 30 mm), seed 2 -> scene_001 (success, offset 14 mm), seed 3 -> scene_000 (fail, offset 33 mm), seed 4 -> scene_004 (success, offset 10 mm), seed 5 -> scene_001 (fail, offset 73 mm), seed 6 -> scene_002 (fail, offset 3 mm but table 4.4 cm higher). The VLM at k=3 matches the replay rate (2/6) but on different seeds: it succeeded on seeds 1 and 6, where verbatim replay
 fails (3 cm hot dog offset; 4.4 cm table-height difference), and failed on seeds 2 and 4, where replay succeeds (offsets <= 1.4 cm).
 So the two VLM successes are adaptations, not copies, but the overall rate is not above copying at this sample size.
 
