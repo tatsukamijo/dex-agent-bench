@@ -10,9 +10,12 @@ import mujoco, imageio
 from PIL import Image, ImageDraw, ImageFont
 
 os.environ.setdefault("MUJOCO_GL", "egl")
-from dexicl.env import SharpaBimanualEnv, CAMERAS, composite  # noqa: E402
-from dexicl.scripted import ScriptedExpert  # noqa: E402
+from dexicl.tasks import make_env, TASK  # noqa: E402
 from dexicl import actions as A  # noqa: E402
+if TASK == "microwave":
+    from dexicl.mw_env import CAMERAS, composite  # noqa: E402
+else:
+    from dexicl.env import CAMERAS, composite  # noqa: E402
 
 try:
     FONT = ImageFont.load_default(size=15)
@@ -30,9 +33,12 @@ class VideoRecorder:
         self.call = 0
         self.tp = mujoco.Renderer(env.model, 340, 640)
         self.cam = mujoco.MjvCamera(); self.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-        sgn = -1 if side == "right" else 1
-        self.cam.lookat[:] = [0.5, sgn * 0.3, 0.08]; self.cam.distance = 1.15; self.cam.elevation = -28
-        self.cam.azimuth = 150 if side == "right" else 210
+        if TASK == "microwave":
+            self.cam.lookat[:] = [-0.35, 0.0, 1.05]; self.cam.distance = 2.1; self.cam.elevation = -28; self.cam.azimuth = 60
+        else:
+            sgn = -1 if side == "right" else 1
+            self.cam.lookat[:] = [0.5, sgn * 0.3, 0.08]; self.cam.distance = 1.15; self.cam.elevation = -28
+            self.cam.azimuth = 150 if side == "right" else 210
 
     def grab(self, env=None):
         env = env or self.env
@@ -41,10 +47,11 @@ class VideoRecorder:
         self.tp.update_scene(env.data, camera=self.cam)
         tp = Image.fromarray(self.tp.render()).resize((W, int(340 * W / 640)))
         st = env.state_dict()
-        tips = st[f"{self.side}_fingertip_force"]
+        sides = ("left", "right") if self.side not in ("left", "right") else (self.side,)
+        tips = " | ".join(f"{sd[0].upper()} " + " ".join(f"{k[:2]}{v:.0f}" for k, v in st[f"{sd}_fingertip_force"].items()) for sd in sides)
         bar = Image.new("RGB", (W, 93), (18, 18, 22))   # total frame height must be even for libx264
         d = ImageDraw.Draw(bar)
-        d.text((6, 3), f"{self.title}   call {self.call}   t={env.step_count * 0.1:4.1f}s   fingertip N: " + " ".join(f"{k[:2]}={v:.0f}" for k, v in tips.items()), fill=(255, 255, 255), font=FONT_S)
+        d.text((6, 3), f"{self.title}   call {self.call}   t={env.step_count * 0.1:4.1f}s   fingertip N {tips}", fill=(255, 255, 255), font=FONT_S)
         for i, line in enumerate(textwrap.wrap(self.note, 100)[:4]):
             d.text((6, 22 + 17 * i), line, fill=(200, 220, 255), font=FONT_S)
         frame = Image.new("RGB", (W, comp.height + tp.height + bar.height))
@@ -64,9 +71,10 @@ class VideoRecorder:
 def demo_video(demo_dir, out):
     j = json.loads((Path(demo_dir) / "demo.json").read_text())
     seed, side = j["meta"]["seed"], j["meta"]["side"]
-    env = SharpaBimanualEnv()
+    env = make_env()
     env.reset(seed=seed, side=side)
-    rec = VideoRecorder(env, side, f"EXPERT DEMO seed {seed} ({side} hand)")
+    label = "DEMO (human teleop)" if TASK == "microwave" else "EXPERT DEMO"
+    rec = VideoRecorder(env, side, f"{label} seed {seed} ({side} hand)" if side in ("left", "right") else f"{label} {j['meta'].get('scene', seed)}")
     rec.grab(); rec.hold(5)
     for i, st in enumerate(j["steps"]):
         rec.call = i + 1; rec.note = "expert: " + st["action"]["note"]
@@ -81,9 +89,9 @@ def trial_video(trial_dir, out):
     tdir = Path(trial_dir)
     t = json.loads((tdir / "trial.json").read_text())
     steps = [json.loads(l) for l in open(tdir / "steps.jsonl")]
-    env = SharpaBimanualEnv()
+    env = make_env()
     env.reset(seed=t["seed"], side=t["side"])
-    rec = VideoRecorder(env, t["side"], f"FABLE 5.1  k={t['k']} demos  seed {t['seed']} ({t['side']} hand)")
+    rec = VideoRecorder(env, t["side"], f"FABLE 5.1  k={t['k']} demos  seed {t['seed']}" + (f" ({t['side']} hand)" if t["side"] in ("left", "right") else ""))
     rec.grab(); rec.hold(5)
     for s in steps:
         rec.call = s["call"]; rec.note = ("REJECTED: " + s["rejected"] if "rejected" in s else "agent: " + s.get("note", ""))
@@ -93,7 +101,10 @@ def trial_video(trial_dir, out):
         rec.hold(3)
     env.settle(1.0)
     sim = t["sim"]
-    rec.note = f"{sim['reason']}: {'SUCCESS' if t['success'] else 'FAIL'} (dist to pad {sim['dist_to_target']:.3f} m, upright={sim['upright']}, released={sim['released']})"
+    if TASK == "microwave":
+        rec.note = f"{sim['reason']}: {'SUCCESS' if t['success'] else 'FAIL'} (door {sim['door_angle']:.2f} rad, inside={sim['hot_dog_inside']}, START pressed={sim['start_pressed']})"
+    else:
+        rec.note = f"{sim['reason']}: {'SUCCESS' if t['success'] else 'FAIL'} (dist to pad {sim['dist_to_target']:.3f} m, upright={sim['upright']}, released={sim['released']})"
     rec.grab(); rec.hold(12)
     env.renderer.close()
     return rec.save(out)

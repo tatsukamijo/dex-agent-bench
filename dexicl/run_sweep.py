@@ -105,7 +105,8 @@ def aggregate(exp):
         sim = t.get("sim") or {}
         rows.append({"k": t["k"], "seed": t["seed"], "side": t["side"], "success": t["success"], "reason": sim.get("reason"),
                      "calls": t["n_tool_calls"], "dist": sim.get("dist_to_target"), "height": sim.get("object_height"),
-                     "upright": sim.get("upright"), "out_tokens": t["usage"]["output_tokens"], "cache_read": t["usage"]["cache_read_input_tokens"],
+                     "upright": sim.get("upright"), "door_angle": sim.get("door_angle"), "inside": sim.get("hot_dog_inside"),
+                     "pressed": sim.get("start_pressed"), "out_tokens": t["usage"]["output_tokens"], "cache_read": t["usage"]["cache_read_input_tokens"],
                      "cache_write": t["usage"]["cache_creation_input_tokens"], "wall_s": t["wall_s"]})
     import csv
     with open(Path(exp) / "results.csv", "w", newline="") as f:
