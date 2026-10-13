@@ -9,8 +9,8 @@ assert TASK in ("can", "microwave"), TASK
 if TASK == "microwave":
     from .mw_env import MicrowaveEnv as Env, CAMERAS
     DEMO_DIR = ROOT / "data" / "demos_microwave"
-    MAX_LLM_CALLS = 40
-    MAX_DEMO_IMAGES = 56      # keep every request under the API's 100-image cap: 56 demo + 1 initial + up to 40 rollout
+    MAX_LLM_CALLS = 50      # a faithful demo copy needs 22-23 calls; the k=3 pilot gave up at 28/40 for lack of retry budget
+    MAX_DEMO_IMAGES = 48      # keep every request under the API's 100-image cap: 48 demo + 1 initial + up to 50 rollout
 else:
     from .env import SharpaBimanualEnv as Env, CAMERAS
     DEMO_DIR = ROOT / "data" / "demos"
