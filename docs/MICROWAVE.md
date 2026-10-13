@@ -30,7 +30,7 @@ format) is unchanged from the can task (docs/PROTOCOL.md); the rig differs.
 ## Demonstrations (`dexicl/mw_demos.py`)
 Source: `data/dexjoco/bimanual_microwave_cook/sharpa_wave/scene_000..004/native.npz` (DexJoCo-X, CC BY-NC-SA 4.0).
 All 50 Sharpa episodes of this task share one start pose and one length (451 frames at 20 Hz; source 460) and
-differ by 2-7 cm, i.e. they are re-executions of one human demo over 50 seeded layouts.
+differ by 2-7 cm, so they appear to be re-executions of one human demo over 50 seeded layouts (inferred; the manifest does not say).
 1. Frame conversion: flange pose (`attachment_site`) -> grasp-site pose via the fixed hand transform, finger
    actuator targets from `action[:, side, 6:28]` (measured finger states do not hold the grasp).
 2. The recordings stop at the first START contact; the final approach is extrapolated for 6 frames (0.3 s).
@@ -38,8 +38,9 @@ differ by 2-7 cm, i.e. they are re-executions of one human demo over 50 seeded l
    source motion per chunk, <= 0.225 m / 0.9 rad per hand per call) -> 22-23 move_to calls per demo.
 4. Re-execution through `MicrowaveEnv.execute` with an observation saved before every call; templated phase notes
    from door angle, hot dog contact / height / inside and finger closure. Only demos that pass the success rule are kept.
-5. In prompts, images are kept for at most 56 demo decisions in total (evenly spaced per demo; all 23 for k = 1,
-   18 per demo for k = 3) so a 40-call rollout stays under the API's 100-image cap.
+5. In prompts, images are kept for at most 48 demo decisions in total (evenly spaced; 16 per demo at k = 3, i.e. 15 decisions
+   plus the final observation) so a 50-call rollout stays under the API's 100-image cap. This deviates from the task-1 protocol,
+   where every demo decision carried an image; the state text is kept for every decision.
 
 ## Validation gates (2026-10-13)
 | Gate | Result |
@@ -60,7 +61,8 @@ differ by 2-7 cm, i.e. they are re-executions of one human demo over 50 seeded l
   door opened, hot dog lifted, inside, START pressed) is reported next to the binary success.
 
 ## Results
-See `docs/RESULTS_MICROWAVE.md`: k=3 2/6 success (door opened 6/6, hot dog lifted 5/6, inside 3/6), k=0 0/6 (door opened 1/6).
+See `docs/RESULTS_MICROWAVE.md`: k=3 2/6 success (door opened 6/6, hot dog lifted 5/6, inside 3/6), k=0 0/6 (door opened 1/6),
+nearest-demo replay baseline 2/6 (door 6/6, inside 3/6).
 
 ## Commands
 ```bash
