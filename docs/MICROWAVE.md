@@ -49,6 +49,16 @@ differ by 2-7 cm, i.e. they are re-executions of one human demo over 50 seeded l
 | Raw 20 Hz replay (stiff position control) passes the DexJoCo success rule | 8/8 episodes (scene_000..007), tracking error 4 mm mean / 10 mm max; 2/5 without the press extrapolation |
 | Chunked demo (22-23 move_to calls) passes the success rule | 5/5 (scene_000..004) |
 
+## Pilot (2026-10-13, 40-call budget)
+- k=3, seed 1: **fail (give_up at call 28)**. The left hand opened the door by call 8 by following the demo (door reached
+  0.98 rad), then four right-hand grasp attempts failed: the thumb pinned the hot dog to the table (75-156 N) while the
+  fingers curled above it, so it slipped on every lift. The model's own hindsight: the trial's table is higher than in two
+  of the three demos, so the demo's grasp height puts the palm on the hot dog; it also found the right arm's reach limit.
+  Cost: 142k-token initial prompt, 4.9M cache-read, 41k output tokens, 475 s, about 4-5 % of a five-hour window.
+- Consequence: call budget raised to 50 for this task (a faithful demo copy already needs 22-23 calls) and the sweep
+  reduced to k in {0, 3} x seeds 1-6 to stay within the plan limits; stage-wise progress (`dexicl/mw_stages.py`:
+  door opened, hot dog lifted, inside, START pressed) is reported next to the binary success.
+
 ## Commands
 ```bash
 export MUJOCO_GL=egl DEXICL_TASK=microwave
