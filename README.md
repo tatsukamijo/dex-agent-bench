@@ -7,7 +7,8 @@ evaluation harness that runs the VLM as a closed-loop tool-calling policy throug
 
 See `docs/PROTOCOL.md` for the full protocol and `docs/RESULTS.md` for results of task 1 (can pick-and-place).
 Task 2, a bimanual microwave task on the DexJoCo-X scene with *human teleop* demonstrations, is described in
-`docs/MICROWAVE.md` (dataset search that led to it: `docs/DATASET_SEARCH.md`). Select it with `DEXICL_TASK=microwave`.
+`docs/MICROWAVE.md`, results in `docs/RESULTS_MICROWAVE.md` (dataset search that led to it: `docs/DATASET_SEARCH.md`).
+Select it with `DEXICL_TASK=microwave`.
 
 ## Layout
 

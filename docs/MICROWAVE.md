@@ -59,6 +59,9 @@ differ by 2-7 cm, i.e. they are re-executions of one human demo over 50 seeded l
   reduced to k in {0, 3} x seeds 1-6 to stay within the plan limits; stage-wise progress (`dexicl/mw_stages.py`:
   door opened, hot dog lifted, inside, START pressed) is reported next to the binary success.
 
+## Results
+See `docs/RESULTS_MICROWAVE.md`: k=3 2/6 success (door opened 6/6, hot dog lifted 5/6, inside 3/6), k=0 0/6 (door opened 1/6).
+
 ## Commands
 ```bash
 export MUJOCO_GL=egl DEXICL_TASK=microwave
