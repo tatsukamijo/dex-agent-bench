@@ -6,6 +6,7 @@ from PIL import Image
 
 os.environ.setdefault("MUJOCO_GL", "egl")
 from dexicl.env import SharpaBimanualEnv, CAMERAS  # noqa: E402
+from dexicl.tasks import CAMERA_LABEL  # noqa: E402
 from dexicl.scripted import ScriptedExpert  # noqa: E402
 from dexicl import actions as A  # noqa: E402
 
@@ -60,20 +61,31 @@ def load_demos(demo_dir, k, exclude_seed=None, side=None, seeds=None):
     return chosen[:k]
 
 
-def demo_blocks(demo, index, img_block):
+def image_steps(n_steps, max_images):
+    """Decision indices that get an image (the final observation always does): all if they fit, else evenly spaced."""
+    if max_images is None or n_steps + 1 <= max_images:
+        return set(range(n_steps))
+    keep = max(1, max_images - 1)
+    return {int(round(i * (n_steps - 1) / max(1, keep - 1))) for i in range(keep)}
+
+
+def demo_blocks(demo, index, img_block, max_images=None):
     j = demo["json"]
-    blocks = [{"type": "text", "text": f"\n=== Demonstration {index} (hand: {demo['side']}) ==="}]
+    hand = demo["side"] if demo["side"] in ("left", "right") else "both"
+    blocks = [{"type": "text", "text": f"\n=== Demonstration {index} (hand: {hand}) ==="}]
+    with_img = image_steps(len(j["steps"]), max_images)
     for s_i, st in enumerate(j["steps"]):
         obs = st["obs"]
         blocks.append({"type": "text", "text": f"[Demo {index}, decision {s_i}] " + obs["text"]})
-        blocks.append({"type": "text", "text": f"cameras top_cam | left_cam | right_cam (step {obs['step']}):"})
-        blocks.append(img_block((demo["dir"] / f"obs_{s_i:02d}.png").read_bytes()))
+        if s_i in with_img:
+            blocks.append({"type": "text", "text": f"cameras {CAMERA_LABEL} (step {obs['step']}):"})
+            blocks.append(img_block((demo["dir"] / f"obs_{s_i:02d}.png").read_bytes()))
         act = st["action"]
         blocks.append({"type": "text", "text": "expert move_to(" + json.dumps({"targets": act["targets"], "note": act["note"]}) + ")"
                        + f"\n-> executing move_to over {st['report']['n_steps']} steps ({st['report']['seconds']:.1f}s)"})
     fin = j["final"]
     blocks.append({"type": "text", "text": f"[Demo {index}, final observation] " + fin["obs"]["text"]})
-    blocks.append({"type": "text", "text": f"cameras top_cam | left_cam | right_cam (step {fin['obs']['step']}):"})
+    blocks.append({"type": "text", "text": f"cameras {CAMERA_LABEL} (step {fin['obs']['step']}):"})
     blocks.append(img_block((demo["dir"] / f"obs_{len(j['steps']):02d}.png").read_bytes()))
     blocks.append({"type": "text", "text": "expert done(" + json.dumps(fin["action"]["done"]) + ")\n-> Trial ended (done). Outcome: success."})
     return blocks

@@ -9,8 +9,9 @@ from PIL import Image
 
 os.environ.setdefault("MUJOCO_GL", "egl")
 from dexicl import prompts as P, actions as A  # noqa: E402
-from dexicl.env import SharpaBimanualEnv, CAMERAS  # noqa: E402
+from dexicl.tasks import make_env, CAMERA_LABEL, TASK, DEMO_DIR, MAX_LLM_CALLS  # noqa: E402
 from dexicl.demos import load_demos, demo_blocks  # noqa: E402
+from dexicl.tasks import MAX_DEMO_IMAGES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = ROOT / ".venv" / "bin" / "python"
@@ -25,11 +26,11 @@ def img_block(arr_or_png):
 
 
 def initial_observation(seed, side, out):
-    env = SharpaBimanualEnv()
+    env = make_env()
     obs = env.reset(seed=seed, side=side)
     blocks = [{"type": "text", "text": "Current observation (trial start).\n" + obs["text"].split("\n", 1)[1]}]
     Image.fromarray(obs["composite"]).save(out / "obs_0000.png")
-    blocks.append({"type": "text", "text": "cameras top_cam | left_cam | right_cam (step 0):"})
+    blocks.append({"type": "text", "text": f"cameras {CAMERA_LABEL} (step 0):"})
     blocks.append(img_block(obs["composite"]))
     (out / "obs_0000.txt").write_text(obs["text"])
     info = {"instruction": env.instruction, "object_init": env.object_init}
@@ -42,11 +43,12 @@ def build_user_message(instruction, demos, obs_blocks):
     if demos:
         content.append({"type": "text", "text": (
             f"\nBelow are {len(demos)} expert demonstration(s) of this task on this rig with different initial object "
-            "positions (and possibly the other hand). Each demonstration lists, at every decision step, the observation "
-            "(state and cameras) followed by the move_to call the expert issued. Use them to infer the grasp strategy, the "
+            "positions" + (" (and possibly the other hand)" if TASK == "can" else " and table heights") + ". Each demonstration lists, at every decision step, the observation "
+            "(state" + (" and cameras" if TASK == "can" else ", with camera images at a subset of the steps") + ") followed by the move_to call the expert issued. Use them to infer the grasp strategy, the "
             "approach geometry and the finger joint values; then solve the new configuration below.")})
+        per_demo = max(1, MAX_DEMO_IMAGES // len(demos))
         for i, demo in enumerate(demos):
-            content.extend(demo_blocks(demo, i + 1, img_block))
+            content.extend(demo_blocks(demo, i + 1, img_block, max_images=per_demo))
         content.append({"type": "text", "text": "\n=== End of demonstrations. Your trial starts now. ===\n"})
     content.extend(obs_blocks)
     return {"type": "user", "message": {"role": "user", "content": content}}
@@ -101,11 +103,11 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
     sys_prompt = P.system_prompt(max_calls, n_demos=len(demos))
     (out / "system_prompt.txt").write_text(sys_prompt)
     mcp_cfg = {"mcpServers": {"sim": {"command": str(PY), "args": ["-m", "dexicl.mcp_server"],
-                                      "env": {"DEXICL_TRIAL_DIR": str(out), "DEXICL_SEED": str(seed), "DEXICL_SIDE": side,
+                                      "env": {"DEXICL_TRIAL_DIR": str(out), "DEXICL_SEED": str(seed), "DEXICL_SIDE": side, "DEXICL_TASK": TASK,
                                               "DEXICL_MAX_CALLS": str(max_calls), "DEXICL_REQUIRE_ALL": "1" if require_all else "0",
                                               "MUJOCO_GL": "egl", "PYTHONPATH": str(ROOT)}}}}
     (out / "mcp.json").write_text(json.dumps(mcp_cfg))
-    config = {"seed": seed, "side": side, "k": k, "demo_seeds": [d["seed"] for d in demos], "demo_sides": [d["side"] for d in demos],
+    config = {"task": TASK, "seed": seed, "side": side, "k": k, "demo_seeds": [d["seed"] for d in demos], "demo_sides": [d["side"] for d in demos],
               "model": model, "effort": effort, "max_calls": max_calls, "require_all": require_all, "object_init": info["object_init"],
               "instruction": info["instruction"], "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (out / "config.json").write_text(json.dumps(config, indent=1))
@@ -150,7 +152,7 @@ def replay_score(out, seed, side):
             e = json.loads(line)
             if "targets" in e and "rejected" not in e:
                 targets.append(e["targets"])
-    env = SharpaBimanualEnv(render=False)
+    env = make_env(render=False)
     env.reset(seed=seed, side=side)
     for t in targets:
         env.execute(A.dict_to_vec(t, default=env.cmd))
@@ -164,12 +166,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--side", default="right")
+    ap.add_argument("--side", default="right" if TASK == "can" else "bimanual")
     ap.add_argument("--k", type=int, default=0)
     ap.add_argument("--model", default="claude-fable-5-1")
     ap.add_argument("--effort", default="medium")
-    ap.add_argument("--demo-dir", default=str(ROOT / "data" / "demos"))
-    ap.add_argument("--max-calls", type=int, default=P.MAX_LLM_CALLS)
+    ap.add_argument("--demo-dir", default=str(DEMO_DIR))
+    ap.add_argument("--max-calls", type=int, default=MAX_LLM_CALLS)
     ap.add_argument("--partial", action="store_true", help="allow partial targets (transcript behaviour)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()

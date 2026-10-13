@@ -1,6 +1,6 @@
 """MCP stdio server exposing move_to / done / give_up for one trial of the Sharpa bimanual env.
 Configured through environment variables (set by run_trial.py):
-  DEXICL_TRIAL_DIR, DEXICL_SEED, DEXICL_SIDE, DEXICL_MAX_CALLS, DEXICL_REQUIRE_ALL (1/0)
+  DEXICL_TRIAL_DIR, DEXICL_SEED, DEXICL_SIDE, DEXICL_MAX_CALLS, DEXICL_REQUIRE_ALL (1/0), DEXICL_TASK (can|microwave)
 """
 import io, json, os, sys, time
 from pathlib import Path
@@ -9,7 +9,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from PIL import Image as PILImage
 
 os.environ.setdefault("MUJOCO_GL", "egl")
-from dexicl.env import SharpaBimanualEnv, CAMERAS  # noqa: E402
+from dexicl.tasks import make_env, CAMERA_LABEL  # noqa: E402
 from dexicl import actions as A  # noqa: E402
 from dexicl import prompts as P  # noqa: E402
 
@@ -26,7 +26,7 @@ STATE = {"env": None, "calls": 0, "ended": False, "log": []}
 
 def env():
     if STATE["env"] is None:
-        e = SharpaBimanualEnv()
+        e = make_env()
         obs = e.reset(seed=SEED, side=SIDE)
         (TRIAL_DIR / "server_obs_0000.png").write_bytes(png(obs["composite"]))
         (TRIAL_DIR / "server_obs_0000.txt").write_text(obs["text"])
@@ -46,7 +46,7 @@ def obs_blocks(e, approver_msgs=(), prefix=""):
     blocks = [prefix + obs["text"]]
     data = png(obs["composite"])
     (TRIAL_DIR / f"obs_{step:04d}.png").write_bytes(data)
-    blocks.append(f"cameras top_cam | left_cam | right_cam (step {step}):")
+    blocks.append(f"cameras {CAMERA_LABEL} (step {step}):")
     blocks.append(Image(data=data, format="png"))
     return blocks, obs
 

@@ -9,12 +9,15 @@ from pathlib import Path
 
 os.environ.setdefault("MUJOCO_GL", "egl")
 from dexicl.run_trial import run_trial  # noqa: E402
-from dexicl import prompts as P  # noqa: E402
+from dexicl import prompts as P
+from dexicl.tasks import TASK, DEMO_DIR, MAX_LLM_CALLS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def side_for(seed):
+    if TASK == "microwave":
+        return "bimanual"
     return "right" if seed % 2 == 1 else "left"
 
 
@@ -47,9 +50,9 @@ def main():
     ap.add_argument("--seeds", type=int, nargs="+", default=list(range(1, 11)))
     ap.add_argument("--model", default="claude-fable-5-1")
     ap.add_argument("--effort", default="medium")
-    ap.add_argument("--max-calls", type=int, default=P.MAX_LLM_CALLS)
+    ap.add_argument("--max-calls", type=int, default=MAX_LLM_CALLS)
     ap.add_argument("--workers", type=int, default=2)
-    ap.add_argument("--demo-dir", default=str(ROOT / "data" / "demos"))
+    ap.add_argument("--demo-dir", default=str(DEMO_DIR))
     ap.add_argument("--pause-above", type=float, default=0.85, help="pause when five-hour utilization exceeds this")
     ap.add_argument("--stop-seven-day-above", type=float, default=0.85, help="hard stop when seven-day utilization exceeds this")
     ap.add_argument("--partial", action="store_true")
