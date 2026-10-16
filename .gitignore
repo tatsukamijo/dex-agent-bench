@@ -6,3 +6,14 @@ scratch_mcp_test/err.txt
 *.png
 *.mp4
 .claude/daily-reports/
+# symlinks to /kadokawa-share (datasets, runs, third-party clones)
+/data
+/runs
+/third_party
+*.egg-info/
+*.gif
+MUJOCO_LOG.TXT
+scratch_scene/scene_probe.xml
+scratch_mcp_test/dbg.txt
+scratch_mcp_test/input.jsonl
+scratch_mcp_test/latest
