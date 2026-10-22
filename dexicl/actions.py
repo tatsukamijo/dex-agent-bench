@@ -20,7 +20,7 @@ HAND_JOINT_RANGE = {  # radians, from the menagerie model
     "ring_MCP_FE": (-0.1745, 1.5708), "ring_MCP_AA": (-0.3491, 0.3491), "ring_PIP": (0.0, 1.7453), "ring_DIP": (0.0, 1.3963),
     "pinky_CMC": (0.0, 0.2618), "pinky_MCP_FE": (-0.1745, 1.5708), "pinky_MCP_AA": (-0.3491, 0.3491), "pinky_PIP": (0.0, 1.7453), "pinky_DIP": (0.0, 1.3963),
 }
-TASK = os.environ.get("DEXICL_TASK", "can")   # "can" (xArm7 rig, dexicl.env) or "microwave" (DexJoCo scene, dexicl.mw_env)
+TASK = os.environ.get("DEXICL_TASK", "can")   # "can" (xArm7 rig, dexicl.env), "microwave" / "pick" (DexJoCo scene, dexicl.mw_env / pick_env)
 EEF_BOUNDS_BY_TASK = {
     "can": {  # per arm, in that arm's base frame
         "x": (0.15, 0.75), "y": (-0.35, 0.35), "z": (0.0, 0.5),
@@ -31,7 +31,15 @@ EEF_BOUNDS_BY_TASK = {
         "yaw": (-math.pi, math.pi), "pitch": (-1.6, 1.6), "roll": (-math.pi, math.pi),
     },
 }
+EEF_BOUNDS_BY_TASK["pick"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame
 EEF_BOUNDS = EEF_BOUNDS_BY_TASK[TASK]
+# Finger action space seen by the agent: "joints" (22 joint angles per hand, the controller space) or "tips" (5 fingertip
+# positions per hand in the hand's wrist frame, metres; converted to joint targets by DexPilot in the MCP server).
+FINGER_SPACE = os.environ.get("DEXICL_FINGER_SPACE", "joints")
+assert FINGER_SPACE in ("joints", "tips"), FINGER_SPACE
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+TIP_DIMS = tuple(f"{f}_tip_{ax}" for f in FINGERS for ax in ("x", "y", "z"))
+TIP_BOUND = (-0.25, 0.25)
 
 def eef_dim_names(side):
     return [f"{side}_{d}" for d in EEF_DIMS]
@@ -53,6 +61,25 @@ def dim_bounds(name):
 
 BOUNDS_LO = np.array([dim_bounds(n)[0] for n in DIM_NAMES])
 BOUNDS_HI = np.array([dim_bounds(n)[1] for n in DIM_NAMES])
+
+# What the agent writes in move_to: 56 joint-space dims, or 42 dims = per side 6 eef + 15 fingertip coordinates.
+def tip_dim_names(side):
+    return [f"{side}_{d}" for d in TIP_DIMS]
+
+ACTION_DIM_NAMES = DIM_NAMES if FINGER_SPACE == "joints" else tuple(eef_dim_names("left") + tip_dim_names("left") + eef_dim_names("right") + tip_dim_names("right"))
+ACTION_DIM_INDEX = {n: i for i, n in enumerate(ACTION_DIM_NAMES)}
+
+def action_dim_bounds(name):
+    return TIP_BOUND if name.split("_", 1)[1] in TIP_DIMS else dim_bounds(name)
+
+def split_action(d):
+    """tips-mode action dict -> {side: (eef[6], tips[5,3])}; missing entries are None."""
+    out = {}
+    for s in SIDES:
+        eef = np.array([float(d[f"{s}_{k}"]) for k in EEF_DIMS])
+        tips = np.array([float(d[f"{s}_{k}"]) for k in TIP_DIMS]).reshape(5, 3)
+        out[s] = (eef, tips)
+    return out
 
 def vec_to_dict(vec, ndigits=4):
     return {n: round(float(v), ndigits) for n, v in zip(DIM_NAMES, vec)}
