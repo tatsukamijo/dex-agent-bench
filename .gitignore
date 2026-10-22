@@ -17,3 +17,6 @@ scratch_scene/scene_probe.xml
 scratch_mcp_test/dbg.txt
 scratch_mcp_test/input.jsonl
 scratch_mcp_test/latest
+
+# numpy + pillow vendored for the container python in coding-agent mode (see dexicl/run_agent_trial.py)
+agent_client/_deps/
