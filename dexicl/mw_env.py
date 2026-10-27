@@ -141,6 +141,20 @@ def patched_xml():
     return PATCHED_XML
 
 
+_DIR_NAMES = ((0, 1, "forward (+x)"), (0, -1, "back (-x)"), (1, 1, "left (+y)"), (1, -1, "right (-y)"), (2, 1, "up (+z)"),
+              (2, -1, "down (-z)"))
+
+
+def _dir_words(v):
+    """A unit vector as task-frame words: the dominant direction, plus the second one when it is substantial."""
+    ranked = sorted(_DIR_NAMES, key=lambda n: -n[1] * v[n[0]])
+    (a0, s0, w0), (a1, s1, w1) = ranked[0], ranked[1]
+    second = s1 * v[a1]
+    if second > 0.6:
+        return f"between {w0} and {w1}"
+    return w0 + (f" tilted {w1.split()[0]}" if second > 0.3 else "")
+
+
 def eef_to_pose(eef):
     x, y, z, yaw, pitch, roll = eef
     return FRAME_ORIGIN + np.array([x, y, z]), rotz(yaw) @ roty(pitch) @ rotx(-roll) @ R0
@@ -356,6 +370,20 @@ class RigEnv:
         sid = self.grasp_site[side]
         return pose_to_eef(self.data.site_xpos[sid].copy(), self.data.site_xmat[sid].reshape(3, 3).copy())
 
+    def hand_pose_words(self, side):
+        """Where the palm, fingers and thumb point, in task-frame words, and the hand's distance from its commanded pose."""
+        sid = self.grasp_site[side]
+        R = self.data.site_xmat[sid].reshape(3, 3)
+        thumb = R[:, 1] if side == "right" else -R[:, 1]       # hand frame: +x out of the palm, +z along the fingers
+        txt = f"{side}: palm faces {_dir_words(R[:, 0])}, fingers point {_dir_words(R[:, 2])}, thumb points {_dir_words(thumb)}"
+        if self.cmd is not None:
+            i0 = A.DIM_INDEX[f"{side}_x"]
+            pc, Rc = eef_to_pose(self.cmd[i0:i0 + 6])
+            dp = float(np.linalg.norm(pc - self.data.site_xpos[sid])) * 100
+            da = math.degrees(math.acos(max(-1.0, min(1.0, (np.trace(Rc.T @ R) - 1) / 2))))
+            txt += (f"; {dp:.1f} cm and {da:.0f} deg from its commanded pose" + (" (NOT reached)" if dp > 3 or da > 15 else ""))
+        return txt + ";"
+
     def fingertip_forces(self, side):
         m, d = self.model, self.data
         out = {f: 0.0 for f in FINGERS}
@@ -392,6 +420,8 @@ class RigEnv:
         for s in A.SIDES:
             eef += [f"{s}_{n}={v:.4f}" for n, v in zip(A.EEF_DIMS, st[f"{s}_eef"])]
         lines.append("state[eef_state]: " + " ".join(eef))
+        if A.POSE_WORDS:
+            lines.append("state[hand_pose]: " + " ".join(self.hand_pose_words(s) for s in A.SIDES))
         if A.FINGER_SPACE != "tips":               # fingertip mode reports fingertip positions instead (dexicl.prior.tips_text)
             for s in A.SIDES:
                 lines.append(f"state[{s}_hand_joint_pos]: " + _fmt(st[f"{s}_hand_joint_pos"], 3))

@@ -15,7 +15,8 @@ from dexicl.tasks import MAX_DEMO_IMAGES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = Path(os.environ.get("DEXICL_PY", ROOT / ".venv" / "bin" / "python"))   # interpreter for the MCP server (on Torch: the vitra `sim` pixi env)
-PRIOR_TOOLS = ("mcp__sim__retrieve_hand_prior", "mcp__sim__inspect_experience", "mcp__sim__replay_fingers", "mcp__sim__replay_hand")
+PRIOR_TOOLS = (("mcp__sim__retrieve_past_experience",) if P.EXPERIENCE_TOOLS == "video" else      # DEXICL_EXPERIENCE_TOOLS, see dexicl.prompts
+               ("mcp__sim__retrieve_hand_prior", "mcp__sim__inspect_experience", "mcp__sim__replay_fingers", "mcp__sim__replay_hand"))
 # Codex CLI backend (`codex exec`): built-in tools are switched off through feature flags so the agent only sees the sim MCP
 # tools, like `claude -p --tools ""`. Checked against codex-cli 0.163.0 (`codex features list`).
 CODEX_DISABLED_FEATURES = ("shell_tool", "unified_exec", "view_image", "image_generation", "sleep_tool", "tool_suggest", "apps",
@@ -26,7 +27,7 @@ def scene_version():
     """Short hash of the files that define the scene and the controller, so a replay can be checked against the trial."""
     import hashlib
     h = hashlib.sha1()
-    for f in ("mw_env.py", "pick_env.py", "env.py", "scene.py", "actions.py", "prior.py"):
+    for f in ("mw_env.py", "pick_env.py", "ipad_env.py", "assembly_env.py", "bottle_env.py", "env.py", "scene.py", "actions.py", "prior.py"):
         pth = Path(__file__).resolve().parent / f
         if pth.exists():
             h.update(pth.read_bytes())
@@ -181,7 +182,7 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
                "DEXICL_MAX_CALLS": str(max_calls), "DEXICL_REQUIRE_ALL": "1" if require_all else "0",
                "DEXICL_EPISODE_SEEDS": ",".join(map(str, episode_seeds)),
                "MUJOCO_GL": "egl", "PYTHONPATH": str(ROOT)}
-    for k_ in ("__EGL_VENDOR_LIBRARY_FILENAMES", "VITRA_ROOT", "DEXICL_FINGER_SPACE", "DEXICL_PRIOR_PROMPT", "DEXICL_MW_GOAL", "DEXICL_HAND_CAM"):
+    for k_ in ("__EGL_VENDOR_LIBRARY_FILENAMES", "VITRA_ROOT", "DEXICL_FINGER_SPACE", "DEXICL_PRIOR_PROMPT", "DEXICL_MW_GOAL", "DEXICL_HAND_CAM", "DEXICL_EXPERIENCE_TOOLS", "DEXICL_EXPERIENCE_K", "DEXICL_EXPERIENCE_VIEW", "DEXICL_POSE_WORDS", "DEXICL_REFLECT", "DEXICL_STOP_ON_SUCCESS", "DEXICL_IPAD_RULE", "DEXICL_ASSEMBLY_RULE"):
         if k_ in os.environ:
             mcp_env[k_] = os.environ[k_]
     if prior:   # VITRA-1M hand-prior tools (dexicl.prior) served by tools/vitra1m/prior_server.py
@@ -190,8 +191,8 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
     (out / "mcp.json").write_text(json.dumps(mcp_cfg))
     config = {"task": TASK, "seed": seed, "side": side, "k": k, "demo_seeds": [d["seed"] for d in demos], "demo_sides": [d["side"] for d in demos],
               "model": model, "effort": effort, "max_calls": max_calls, "require_all": require_all, "object_init": info["object_init"],
-              "instruction": info["instruction"], "prior": prior, "prior_prompt": P.PRIOR_PROMPT if prior else None, "finger_space": A.FINGER_SPACE, "episodes": episodes, "episode_seeds": episode_seeds, "backend": backend,
-              "scene_version": scene_version(), "mw_goal": os.environ.get("DEXICL_MW_GOAL", "full"), "hand_cam": os.environ.get("DEXICL_HAND_CAM", "inhand"), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+              "instruction": info["instruction"], "prior": prior, "prior_prompt": P.PRIOR_PROMPT if prior else None, "experience_tools": P.EXPERIENCE_TOOLS if prior else None, "experience_k": P.EXPERIENCE_K if prior and P.EXPERIENCE_TOOLS == "video" else None, "experience_view": P.EXPERIENCE_VIEW if prior and P.EXPERIENCE_TOOLS == "video" else None, "finger_space": A.FINGER_SPACE, "pose_words": A.POSE_WORDS, "reflect": P.REFLECT if prior and P.EXPERIENCE_TOOLS == "video" else None, "stop_on_success": os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1", "episodes": episodes, "episode_seeds": episode_seeds, "backend": backend,
+              "scene_version": scene_version(), "mw_goal": os.environ.get("DEXICL_MW_GOAL", "full"), "ipad_rule": os.environ.get("DEXICL_IPAD_RULE", "free") if TASK == "ipad" else None, "assembly_rule": os.environ.get("DEXICL_ASSEMBLY_RULE", "free") if TASK == "assembly" else None, "hand_cam": os.environ.get("DEXICL_HAND_CAM", "inhand"), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (out / "config.json").write_text(json.dumps(config, indent=1))
     if backend == "codex":
         # Codex app-server with the sim tools as dynamic tools (dexicl.codex_client): the system prompt replaces Codex's base
@@ -206,7 +207,11 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
         os.environ.update(mcp_env)                       # dexicl.mcp_server reads its trial settings at import
         from dexicl import mcp_server as S
         tool_fns = {"move_to": S.move_to, "done": S.done, "give_up": S.give_up}
-        if prior:
+        if prior and P.EXPERIENCE_TOOLS == "video":
+            tool_fns["retrieve_past_experience"] = S.retrieve_past_experience
+            if P.REFLECT:
+                tool_fns["analyze_failure"] = S.analyze_failure
+        elif prior:
             tool_fns.update({"retrieve_hand_prior": S.retrieve_hand_prior, "inspect_experience": S.inspect_experience, "replay_fingers": S.replay_fingers, "replay_hand": S.replay_hand})
         specs = {t.name: t for t in S.mcp._tool_manager.list_tools()}
         tools = {n: (fn, specs[n].description, specs[n].parameters) for n, fn in tool_fns.items()}
@@ -285,7 +290,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--side", default="bimanual" if TASK == "microwave" else "right")
+    ap.add_argument("--side", default="bimanual" if TASK in ("microwave", "ipad", "assembly", "bottle") else "right")
     ap.add_argument("--k", type=int, default=0)
     ap.add_argument("--model", default="claude-fable-5-1")
     ap.add_argument("--effort", default="medium")

@@ -23,6 +23,7 @@ TRIAL_DIR.mkdir(parents=True, exist_ok=True)
 # initial observation is returned in the same conversation, so later episodes can build on what the earlier ones showed.
 EPISODE_SEEDS = [int(x) for x in os.environ.get("DEXICL_EPISODE_SEEDS", str(SEED)).split(",") if x.strip()]
 N_EPISODES = len(EPISODE_SEEDS)
+STOP_ON_SUCCESS = os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1"   # end the trial at the first successful episode
 
 mcp = FastMCP("sim")
 STATE = {"env": None, "calls": 0, "ended": False, "log": [], "finger_prior": None,
@@ -87,15 +88,19 @@ def write_result(reason, extra=None):
     STATE["episodes"].append(res)
     (TRIAL_DIR / f"result_e{ep:02d}.json").write_text(json.dumps(res, indent=1))
     log_step({"call": STATE["calls"], "episode": ep, "step": e.step_count, "episode_end": reason, "success": res["success"]})
-    if ep < N_EPISODES:
+    if ep < N_EPISODES and not (STOP_ON_SUCCESS and res["success"]):
         STATE["episode"] = ep + 1
         STATE["ep_calls"] = 0
         obs = e.reset(seed=EPISODE_SEEDS[ep], side=SIDE)
         data = png(obs["composite"]); (TRIAL_DIR / obs_name(0)).write_bytes(data)
+        STATE["reflect_pending"] = P.REFLECT and PRIOR_PORT is not None and not res["success"]
         head = (f"Episode {ep} ended ({reason}); scored success={res['success']}"
                 + (f", can clearance {res['clearance']:.3f} m, held={res['held']}" if "clearance" in res else "") + ".\n"
                 f"Episode {ep + 1} of {N_EPISODES} starts now: the same task and embodiment with a new object layout; the scene has "
-                f"been reset and the call budget is {MAX_CALLS} again. Use what you learned. Current observation (episode start).\n")
+                f"been reset and the call budget is {MAX_CALLS} again. Use what you learned. "
+                + (f"Episode {ep} failed, so first call analyze_failure: say what went wrong and why, and search for how to do the "
+                   "part that failed; moves are rejected until you have. " if STATE["reflect_pending"] else "")
+                + "Current observation (episode start).\n")
         return [head + obs_text(e, obs).split("\n", 1)[1], f"cameras {CAMERA_LABEL} (step 0):", Image(data=data, format="png")]
     summary = {"reason": reason, "seed": SEED, "side": SIDE, "calls": STATE["calls"], "object_init": e.object_init, **e.metrics(),
                **(extra or {}), "n_episodes": N_EPISODES, "episode_seeds": EPISODE_SEEDS,
@@ -122,6 +127,12 @@ def move_to(targets: dict, note: str) -> list:
     if STATE["ep_calls"] > MAX_CALLS:
         cont = write_result("budget_exhausted")
         return cont or [f"LLM call budget of {MAX_CALLS} exhausted; the trial has ended and is being scored."]
+    if STATE.get("reflect_pending"):
+        msg = (f"move_to rejected; no motion executed. Episode {STATE['episode'] - 1} failed: call analyze_failure(what_happened, "
+               "cause, instruction) before the first move of this episode.")
+        log_step({"call": STATE["calls"], "step": e.step_count, "rejected": msg, "targets": targets, "note": note})
+        blocks, obs = obs_blocks(e, [msg], prefix="")
+        return blocks
     names, index = A.ACTION_DIM_NAMES, A.ACTION_DIM_INDEX
     unknown = [k for k in targets if k not in index]
     missing = [n for n in names if n not in targets]
@@ -164,13 +175,13 @@ def move_to(targets: dict, note: str) -> list:
         extra["tips_achieved"] = {sd: np.round(finger_prior().robot_tips(e, sd), 4).tolist() for sd in A.SIDES}
     log_step({"call": STATE["calls"], "step": obs["step"], "targets": A.vec_to_dict(e.cmd), "requested": targets, "note": note,
               "n_steps": rep["n_steps"], "approver": rep["approver"], "state": obs["state"], "object_pos": obs["object_pos"],
-              "success_now": e.success(), **extra, **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {})})
+              "success_now": e.success(), **extra, **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {})})
     report = f"executing move_to over {rep['n_steps']} steps ({rep['seconds']:.1f}s)\n\n"
     blocks[0] = report + blocks[0]
     return blocks
 
 
-EP_NOTE = ("" if N_EPISODES == 1 else f" This trial has {N_EPISODES} episodes: the episode ends and is scored, then the next episode "
+EP_NOTE = ("" if N_EPISODES == 1 else f" This trial has {'up to ' if STOP_ON_SUCCESS else ''}{N_EPISODES} episodes" + (" and ends at the first success" if STOP_ON_SUCCESS else "") + ": the episode ends and is scored, then the next episode "
            "starts in this same conversation with a new object layout and its initial observation is returned.")
 
 
@@ -202,7 +213,88 @@ if PRIOR_PORT:
             STATE["prior_client"] = PR.PriorClient(PRIOR_PORT, os.environ.get("DEXICL_PRIOR_AUTHKEY", "vitra-prior"))
         return STATE["prior_client"], finger_prior()
 
-    @mcp.tool(description=P.RETRIEVE_PRIOR_DESCRIPTION)
+    # DEXICL_EXPERIENCE_TOOLS (dexicl.prompts): "video" registers retrieve_past_experience only; "legacy" registers the
+    # four older tools below. The legacy functions stay importable either way, just unregistered.
+    EXPERIENCE_TOOLS = P.EXPERIENCE_TOOLS
+    legacy_tool = mcp.tool if EXPERIENCE_TOOLS == "legacy" else (lambda **kw: (lambda fn: fn))
+    EXP_FRAMES, EXP_COLS, EXP_LONG_SIDE = 8, 4, 320     # frames per clip, tiles per row, px per tile (long side)
+    EXP_K = P.EXPERIENCE_K                               # clips per call (DEXICL_EXPERIENCE_K); the agent cannot change it
+
+    if EXPERIENCE_TOOLS == "video":
+        @mcp.tool(description=P.RETRIEVE_PAST_EXPERIENCE_DESCRIPTION)
+        def retrieve_past_experience(instruction: str) -> list:
+            """The best-matching human clips: one caption line + one contact-sheet image per clip. DEXICL_EXPERIENCE_VIEW=raw
+            gives the raw video frames only; =annotated (default) crops them to the hands, draws the reconstructed hands and adds
+            per-hand motion numbers (tools/vitra1m/annotate.py). The search is never filtered by hand and always returns EXP_K
+            clips, so the agent cannot narrow what it sees; which hand each person used is stated in the caption and visible in
+            the frames, and the agent is asked to choose its arm from that. The exact JPEGs the agent received are saved as
+            exp_<id>_<episode>.jpg."""
+            STATE["calls"] += 1; STATE["ep_calls"] += 1
+            if STATE["ended"]:
+                return ["The trial has already ended."]
+            if STATE["ep_calls"] > MAX_CALLS:
+                cont = write_result("budget_exhausted")
+                return cont or [f"LLM call budget of {MAX_CALLS} exhausted; the trial has ended and is being scored."]
+            return experience_blocks(instruction)
+
+        def experience_blocks(instruction, tool="retrieve_past_experience", extra_log=None):
+            """Search + contact sheets for one retrieval; logged as one step with the tool name and any extra fields."""
+            client, _ = prior()
+            annotated = P.EXPERIENCE_VIEW == "annotated"
+            t0 = time.perf_counter()
+            try:                                         # search + all sheets in one round trip, rendered in parallel server-side
+                r_all = client.experience(instruction, k=EXP_K, n=EXP_FRAMES, long_side=EXP_LONG_SIDE, cols=EXP_COLS, annotate=annotated)
+            except Exception as ex:
+                return [f"{tool} failed: {type(ex).__name__}: {ex}"]
+            latency = round(time.perf_counter() - t0, 3)
+            hits, sheets = r_all["hits"], r_all["sheets"]
+            if not hits:
+                log_step({"call": STATE["calls"], "step": env().step_count, "tool": tool, "retrieve": instruction, "k": EXP_K, "hits": [], **(extra_log or {})})
+                return ["No matching past experience found."]
+            n_left = sum(h["hand"] == "left" for h in hits); n_right = len(hits) - n_left
+            blocks = [f"Past human experience matching \"{instruction}\": {len(hits)} clip(s), most relevant first; {n_right} with the right "
+                      f"hand and {n_left} with the left hand (the search is not filtered by hand). Each image shows {EXP_FRAMES} frames of "
+                      f"that clip's egocentric video from its start to its end (left to right, top row then bottom row)."
+                      + (" " + P.EXPERIENCE_LEGEND if annotated else "")]
+            ids = []
+            for h, r in zip(hits, sheets):
+                pid = f"P{len(STATE['priors']) + 1}"
+                STATE["priors"][pid] = h
+                seen = any(q["episode"] == h["episode"] and q["hand"] == h["hand"] for q in list(STATE["priors"].values())[:-1])
+                rec = {"id": pid, "episode": h["episode"], "hand": h["hand"], "score": round(float(h.get("score", 0.0)), 3), "text": h["text"],
+                       "duration_s": h.get("duration_s"), "n_frames": h.get("n_frames"), "sheet": None, "seen_before": seen}
+                blocks.append(f"{pid}: \"{h['text']}\" ({h['hand']} hand, {h.get('duration_s')} s)"
+                              + "".join(f"\n   {line}" for line in r.get("lines", [])))
+                if "error" in r:
+                    blocks.append(f"   (video frames unavailable: {r['error']})")
+                else:
+                    name = f"exp_{pid}_{h['episode']}.jpg"
+                    (TRIAL_DIR / name).write_bytes(r["jpeg"])
+                    rec.update({"sheet": name, "frames": r["frames"], "sheet_size": r.get("size"), "overlay": r.get("overlay"),
+                                "lines": r.get("lines"), "crop": r.get("crop")})
+                    blocks.append(Image(data=r["jpeg"], format="jpeg"))
+                ids.append(rec)
+            log_step({"call": STATE["calls"], "step": env().step_count, "tool": tool, "retrieve": instruction, "k": EXP_K,
+                      "view": P.EXPERIENCE_VIEW, "latency_s": latency, "server_timing_s": r_all.get("timing_s"), "hits": ids, **(extra_log or {})})
+            return blocks
+
+        if P.REFLECT:
+            @mcp.tool(description=P.ANALYZE_FAILURE_DESCRIPTION)
+            def analyze_failure(what_happened: str, cause: str, instruction: str) -> list:
+                """Reflection after a failed episode (DEXICL_REFLECT): records the agent's failure analysis and runs a retrieval
+                with its failure-specific query; unblocks move_to for the new episode."""
+                STATE["calls"] += 1; STATE["ep_calls"] += 1
+                if STATE["ended"]:
+                    return ["The trial has already ended."]
+                if STATE["ep_calls"] > MAX_CALLS:
+                    cont = write_result("budget_exhausted")
+                    return cont or [f"LLM call budget of {MAX_CALLS} exhausted; the trial has ended and is being scored."]
+                first = bool(STATE.get("reflect_pending"))
+                STATE["reflect_pending"] = False
+                return experience_blocks(instruction, tool="analyze_failure",
+                                         extra_log={"analysis": {"what_happened": what_happened, "cause": cause}, "required": first})
+
+    @legacy_tool(description=P.RETRIEVE_PRIOR_DESCRIPTION)
     def retrieve_hand_prior(instruction: str, hand: str = "", k: int = 5) -> str:
         STATE["calls"] += 1; STATE["ep_calls"] += 1
         if STATE["ended"]:
@@ -237,7 +329,7 @@ if PRIOR_PORT:
                 "replayable with replay_fingers" + ("; fingertip positions are in the same wrist frame and metres as "
                 "state[<side>_fingertips_m] and your move_to fingertip targets" if TIPS else "") + "):\n" + "\n".join(lines))
 
-    @mcp.tool(description=P.INSPECT_EXPERIENCE_DESCRIPTION)
+    @legacy_tool(description=P.INSPECT_EXPERIENCE_DESCRIPTION)
     def inspect_experience(prior_id: str, what: str = "trajectory"):
         STATE["calls"] += 1; STATE["ep_calls"] += 1
         if STATE["ended"]:
@@ -301,7 +393,7 @@ if PRIOR_PORT:
             return f"No other clips of the same video around {prior_id}."
         return f"Clips of the same video around {prior_id} (in time order; the ids are usable with inspect_experience / replay_fingers):\n" + "\n".join(lines)
 
-    @mcp.tool(description=P.REPLAY_HAND_DESCRIPTION)
+    @legacy_tool(description=P.REPLAY_HAND_DESCRIPTION)
     def replay_hand(prior_id: str, note: str, hand: str = "", speed: float = 1.0, segment: str = "all", translation_scale: float = 1.0) -> list:
         STATE["calls"] += 1; STATE["ep_calls"] += 1
         if STATE["ended"]:
@@ -337,14 +429,14 @@ if PRIOR_PORT:
                   "prior_replay": {"id": prior_id, "episode": h["episode"], "human_hand": h["hand"], "side": side, "speed": float(speed), "segment": segment,
                                    "kind": "hand", "translation_scale": float(translation_scale), "q": np.round(q, 4).tolist(), "eef": np.round(eef, 4).tolist()},
                   "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": n, "state": obs["state"], "object_pos": obs["object_pos"],
-                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {})})
+                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {})})
         moved = np.linalg.norm(dt[-1]) * float(translation_scale) * 100
         report = (f"replayed human hand prior {prior_id} (\"{h['text']}\", segment={segment}, speed={speed}): wrist AND fingers, {T} frames over {n} control steps "
                   f"({n * fp.control_dt:.1f}s); the wrist followed the human's relative motion ({moved:.1f} cm of travel) from where it was, the fingers now hold the final posture\n\n")
         blocks[0] = report + blocks[0]
         return blocks
 
-    @mcp.tool(description=P.REPLAY_FINGERS_DESCRIPTION)
+    @legacy_tool(description=P.REPLAY_FINGERS_DESCRIPTION)
     def replay_fingers(prior_id: str, note: str, hand: str = "", speed: float = 1.0, segment: str = "all") -> list:
         STATE["calls"] += 1; STATE["ep_calls"] += 1
         if STATE["ended"]:
@@ -377,7 +469,7 @@ if PRIOR_PORT:
                   "prior_replay": {"id": prior_id, "episode": h["episode"], "human_hand": h["hand"], "side": side, "speed": float(speed),
                                    "segment": segment, "q": np.round(q, 4).tolist()},
                   "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": n, "state": obs["state"], "object_pos": obs["object_pos"],
-                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {})})
+                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {})})
         report = (f"replayed human hand prior {prior_id} (\"{h['text']}\", segment={segment}, speed={speed}) on the {side} hand: "
                   f"{len(q)} finger frames over {n} control steps ({n * fp.control_dt:.1f}s); the fingers now hold the final posture, "
                   "the wrist did not move\n\n")

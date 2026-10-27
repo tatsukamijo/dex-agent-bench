@@ -62,9 +62,17 @@ class PriorClient:
             raise RuntimeError(r["error"])
         return r
 
-    def sheet(self, row, n=6):
-        """Contact sheet of the episode's video frames: {'jpeg': bytes, 'frames': [...], 'overlay': bool} or {'error': ...}."""
-        return self._call({"op": "sheet", "row": int(row), "n": int(n)})
+    def sheet(self, row, n=6, long_side=360, overlay=True, cols=3):
+        """Contact sheet of the episode's video frames (`n` tiles, `cols` per row, `long_side` px per tile; `overlay` draws the
+        reconstructed hand): {'jpeg': bytes, 'frames': [...], 'overlay': bool, 'size': [w, h]} or {'error': ...}."""
+        return self._call({"op": "sheet", "row": int(row), "n": int(n), "long_side": int(long_side), "overlay": bool(overlay), "cols": int(cols)})
+
+    def experience(self, query, k=4, n=8, long_side=320, cols=4, annotate=True):
+        """Search + all k sheets in one round trip (sheets rendered in parallel on the server); with `annotate` the frames are
+        cropped to the hands and annotated, and each sheet carries 'lines' (one motion summary per hand).
+        -> {'hits': [...], 'sheets': [{'jpeg', 'frames', 'size', 'overlay', 'lines', 'crop'} | {'error'}], 'timing_s': {...}}"""
+        return self._call({"op": "experience", "query": query, "k": int(k), "n": int(n), "long_side": int(long_side), "cols": int(cols),
+                           "annotate": bool(annotate)})
 
     def neighbors(self, row, hand, n=2):
         """Episodes just before / after `row` in the same source video (same hit format as search, plus 'offset' = -2..2)."""

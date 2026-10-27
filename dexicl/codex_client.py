@@ -10,7 +10,7 @@ sandbox, approvalPolicy, ephemeral, dynamicTools} -> turn/start{threadId, input:
 (item/completed, thread/tokenUsage/updated, account/rateLimits/updated, turn/completed) and server requests
 (item/tool/call -> {contentItems:[inputText|inputImage(data url)], success}).
 """
-import base64, json, os, queue, subprocess, threading, time
+import base64, json, os, queue, random, subprocess, threading, time
 from pathlib import Path
 
 DISABLED_FEATURES = ("shell_tool", "unified_exec", "view_image", "image_generation", "sleep_tool", "tool_suggest", "apps",
@@ -112,15 +112,29 @@ def run_codex_trial(out, prompt_text, image_paths, sys_prompt, model, effort, to
     for f in DISABLED_FEATURES:
         args += ["--disable", f]
     args += ["-c", f"model_reasoning_effort={json.dumps(effort)}", "-c", 'approval_policy="never"']
-    srv = AppServer(codex_bin, args, log_path=out / "stream.jsonl", env=env)
+    # Several app-servers starting at the same moment on different nodes can fail to open the shared ~/.codex SQLite
+    # state over NFS ("failed to initialize sqlite state runtime", 2026-10-26: 2 of 3 simultaneous jobs): retry the
+    # start with a jittered wait instead of scoring a trial that never ran.
+    for attempt in range(6):
+        srv = AppServer(codex_bin, args, log_path=out / "stream.jsonl", env=env)
+        try:
+            srv.request("initialize", {"clientInfo": {"name": "dexicl", "title": "dexicl trial runner", "version": "0.1"},
+                                       "capabilities": {"experimentalApi": True}})   # dynamicTools is an experimental API
+            break
+        except EOFError:
+            srv.close()
+            err = (out / "stream.stderr.txt").read_text() if (out / "stream.stderr.txt").exists() else ""
+            if "state runtime" not in err or attempt == 5:
+                raise
+            wait = 15 + random.uniform(0, 30) * (attempt + 1)
+            print(f"codex app-server failed to start ({err.strip()[:120]}); retry {attempt + 1}/5 in {wait:.0f}s", flush=True)
+            time.sleep(wait)
     calls, texts, errors, rate_snapshots = [], [], [], []
     usage = {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0, "reasoning_output_tokens": 0}
     result = None
     rc = 0
     t0 = time.time()
     try:
-        srv.request("initialize", {"clientInfo": {"name": "dexicl", "title": "dexicl trial runner", "version": "0.1"},
-                                   "capabilities": {"experimentalApi": True}})   # dynamicTools is an experimental API
         srv.send({"jsonrpc": "2.0", "method": "initialized"})
         specs = [{"type": "function", "name": n, "description": d, "inputSchema": s, "deferLoading": False} for n, (_, d, s) in tools.items()]
         th = srv.request("thread/start", {"model": model, "cwd": str(cwd), "sandbox": "read-only", "approvalPolicy": "never",

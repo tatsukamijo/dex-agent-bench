@@ -46,7 +46,7 @@ def system_prompt(sim_time, queries, episodes):
     ep = ("" if episodes <= 1 else f"This trial has {episodes} episodes in this one session: done/give_up (or an exhausted budget) ends the "
           "episode, the scene resets with a new object layout and the next episode's first observation is returned; each episode has its "
           "own budget. This is a new embodiment and new sensors for you: treat the early episodes as practice and do better later. ")
-    notes = P.EMBODIMENT_NOTES_MICROWAVE if TASK == "microwave" else P.EMBODIMENT_NOTES_PICK if TASK == "pick" else P.EMBODIMENT_NOTES
+    notes = P.embodiment_notes()
     # the notes describe the move_to action space of the tool-call protocol; in this mode the agent commands joints directly
     notes = notes.split("- left_x / right_x", 1)[0] + ("The task frame used by ik()/fk() and <side>_grasp_site: origin on the rail between the bases at arm-base "
         "height, +x forward over the table, +y left, +z up; yaw/pitch/roll are relative to the start orientation (palms down, fingers forward), "

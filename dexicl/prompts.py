@@ -10,8 +10,10 @@ MAX_LLM_CALLS = 35
 
 
 def system_prompt(max_calls=MAX_LLM_CALLS, n_demos=0, prior=False, episodes=1):
+    stop = os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1"
     ep_line = ("" if episodes <= 1 else
-               f" This trial consists of {episodes} episodes in this one conversation: when you call done or give_up (or exhaust the "
+               f" This trial consists of {'up to ' if stop else ''}{episodes} episodes in this one conversation"
+               + (" and ends at the first episode scored a success" if stop else "") + ": when you call done or give_up (or exhaust the "
                f"budget), the episode is scored, the scene resets with a new object layout, and the next episode's initial observation "
                "is returned to you. Each episode has its own budget. This is a new embodiment and new sensors for you, so treat the "
                "early episodes as practice and use what you learn to do better in the later ones.")
@@ -30,7 +32,7 @@ def system_prompt(max_calls=MAX_LLM_CALLS, n_demos=0, prior=False, episodes=1):
         "Respond with exactly one tool call per turn. When the goal is achieved call done; if it cannot be achieved call give_up. "
         "Note what you are learning about this rig and task as you go: done and give_up will ask what you wish you had known from the start. "
         f"You have a budget of {max_calls} LLM calls" + (" per episode." if episodes > 1 else " for the whole trial.") + f"{ep_line}{demo_line}\n\n"
-        "Embodiment notes:\n" + (EMBODIMENT_NOTES_MICROWAVE if TASK == "microwave" else EMBODIMENT_NOTES_PICK if TASK == "pick" else EMBODIMENT_NOTES)
+        "Embodiment notes:\n" + embodiment_notes()
     )
 
 
@@ -120,7 +122,9 @@ Cameras: each observation carries one image that tiles three 256x256 camera view
 'front_cam' | 'left_cam' | 'right_cam'. 'front_cam' is a fixed camera behind and above the robots looking forward at
 the table (image left = the robots' left, +y). 'left_cam' / 'right_cam' are in-hand cameras mounted in front of each palm just
 behind the wrist, looking along the fingers at the grasp region: that hand's fingertips appear at the bottom of its image, an
-object in front of the palm (where the fingers close) appears above them, and image right is the thumb side of that hand.
+object in front of the palm (where the fingers close) appears above them. In 'right_cam' the thumb side is image right; in
+'left_cam' the thumb side is image LEFT (both cameras show their hand the same way, so the left hand's thumb, on its other
+side, appears on the left).
 
 State layout: ``state[arm_joint_pos]`` lists the 7 arm joint angles per arm; ``state[eef_state]`` gives the
 grasp-point pose of each hand in the task frame (the same 12 quantities you command); ``state[<side>_hand_joint_pos]``
@@ -169,7 +173,9 @@ Cameras: each observation carries one image that tiles three 256x256 camera view
 'front_cam' | 'left_cam' | 'right_cam'. 'front_cam' is a fixed camera behind and above the robots looking forward at
 the table (image left = the robots' left, +y). 'left_cam' / 'right_cam' are in-hand cameras mounted in front of each palm just
 behind the wrist, looking along the fingers at the grasp region: that hand's fingertips appear at the bottom of its image, an
-object in front of the palm (where the fingers close) appears above them, and image right is the thumb side of that hand.
+object in front of the palm (where the fingers close) appears above them. In 'right_cam' the thumb side is image right; in
+'left_cam' the thumb side is image LEFT (both cameras show their hand the same way, so the left hand's thumb, on its other
+side, appears on the left).
 
 State layout: ``state[arm_joint_pos]`` lists the 7 arm joint angles per arm; ``state[eef_state]`` gives the
 grasp-point pose of each hand in the task frame (the same 12 quantities you command); ``state[<side>_hand_joint_pos]``
@@ -177,6 +183,66 @@ lists the 22 measured finger joint angles of that hand in exactly the joint orde
 Fingertip force: ``state[<side>_fingertip_force_N]`` is the contact normal force (N) measured on each
 fingertip's tactile pad; non-zero values mean that fingertip is touching something. ``state[arm_joint_eff]``
 is the per-joint actuator torque (N·m) of each arm; it includes gravity load."""
+
+
+# Unlock-tablet task (dexicl.ipad_env): the rig text is shared with the other DexJoCo tasks (everything before "Scene:" and
+# from the inverse-kinematics paragraph on), with the tablet scene in between. DEXICL_IPAD_RULE selects the press rule.
+IPAD_RULE = os.environ.get("DEXICL_IPAD_RULE", "free")
+_RIG_HEAD, _rest = EMBODIMENT_NOTES_PICK.split("Scene: ", 1)
+_RIG_TAIL = _rest[_rest.index("An inverse-kinematics layer"):]
+_IPAD_PRESS_RULE = (
+    "A press registers when a fingertip of EITHER hand touches a digit disc (or the screen within 2.8 cm of the disc's centre), "
+    "but only while the tablet is OFF its stand (lifted at least 2 cm and not touching it): one hand must hold the tablet in "
+    "the air while a fingertip presses, or the holding hand's own thumb or finger can press. "
+    if IPAD_RULE == "free" else
+    "A press registers when a fingertip of the RIGHT hand touches a digit disc (or the screen within 2.8 cm of the disc's "
+    "centre); the tablet does not have to be lifted for a press to count. ")
+EMBODIMENT_NOTES_IPAD = _RIG_HEAD + (
+    "Scene: a tablet (a 27 x 41 cm slab, 3 cm thick, about 150 g) leans on a low stand on the table, 0.62-0.74 m forward of\n"
+    "the rail and near the table's centre line; its centre sits over the stand, about 15 cm above the table.\n"
+    "It sits in landscape orientation with its screen facing the robots and leaning back about 30 degrees from vertical; the\n"
+    "stand is a small dark block with a back plate that the tablet rests against. The screen shows ten round digit buttons\n"
+    "(4.8 cm across) laid out like a phone keypad.\n"
+    "Because the tablet is turned sideways the keypad is rotated in the images: seen from the robots, the digits 1, 2, 3 form\n"
+    "the right-hand column of the keypad with 1 at the top and 3 at the bottom, and 0 is at the far left. Read the digits off\n"
+    "the screen rather than assuming their positions. " + _IPAD_PRESS_RULE +
+    "After a correct press the fingertip must lift off the screen before the next press counts; pressing a wrong digit locks\n"
+    "the tablet for the rest of the episode. The tablet is light but large: it can be gripped by an edge between the fingers\n"
+    "and thumb, or held from behind with the palm against its back while the fingers curl over its edge.\n"
+    "Success requires: the digits 1, 2 and 3 registered in that order (the screen then changes to its unlocked picture).\n"
+    "The observation text includes a state[tablet] line with the tablet's lift, which hands touch it, the digits registered\n"
+    "so far and the next digit expected.\n") + _RIG_TAIL
+
+# Peg-in-tray assembly (dexicl.assembly_env): same rig text, DexJoCo's bimanual_assembly objects.
+ASSEMBLY_RULE = os.environ.get("DEXICL_ASSEMBLY_RULE", "free")
+EMBODIMENT_NOTES_ASSEMBLY = _RIG_HEAD + (
+    "Scene: a brass-coloured round peg (3.6 cm diameter, 22.5 cm long, about 25 g) lies flat on the table in front of the right\n"
+    "arm, 0.70-0.75 m forward of the rail at y between -0.25 and -0.20, pointing roughly forward (+x) with its ROUND end\n"
+    "toward the robots and its SQUARE end away from them: the first 13.5 cm from the round end are a cylinder, the rest is a\n"
+    "square bar of the same width. A dark square tray (18 x 18 cm base, 1.4 cm thick, about 60 g, loose on the table) stands\n"
+    "in front of the left arm, 0.70-0.80 m forward at y between 0.15 and 0.25, turned by up to 20 degrees; in its centre a\n"
+    "raised square socket (walls 11 cm tall, 4 cm square opening, open at the top) is the hole. The peg's round section fits\n"
+    "the socket with about 2 mm of clearance, so the peg must be held vertical, round end down, and centred over the opening\n"
+    "before it is pushed down; pushing while the tray slides or tilts fails, so the tray is best held still with the other hand.\n"
+    "Success requires: the peg's round end resting on the socket's bottom plate for 0.6 s.\n"
+    "The observation text includes a state[assembly] line with the distance from the peg's round end to the socket bottom,\n"
+    "whether that end is inside the socket, how vertical the peg is relative to the socket axis (cosine), which hands touch\n"
+    "the peg and the tray, and whether the peg is resting on the bottom.\n") + _RIG_TAIL
+
+# Bottle opening (dexicl.bottle_env): same rig text, a capped bottle between the arms.
+EMBODIMENT_NOTES_BOTTLE = _RIG_HEAD + (
+    "Scene: a glass lab bottle with a blue screw cap stands upright on the table between the two arms, 0.60-0.70 m forward of\n"
+    "the rail at y between -0.02 and +0.10. It is 12.4 cm tall: a 6.2 cm wide cylindrical body (0-8.5 cm), a short shoulder\n"
+    "and neck, and a wide ribbed blue cap 5.3 cm across and 2.5 cm tall on top (9.9-12.4 cm above the table).\n"
+    "The bottle weighs about 250 g and stands loose on a slippery base. The cap turns about the bottle's axis like a screw cap:\n"
+    "turning it counterclockwise seen from above loosens it, it cannot be tightened past closed, and it only turns when\n"
+    "twisted with a firm grip, more firmly than it takes to spin the whole bottle on the table, so a cap twisted without\n"
+    "the bottle being held mostly spins the bottle. An orange mark on the side of the cap and a black mark on the bottle's\n"
+    "shoulder show how far the cap has turned. Hand yaw is limited to [-pi, pi] and each move to 1 rad of rotation.\n"
+    "Success requires: the cap turned at least one full turn (360 degrees) counterclockwise relative to the bottle, and the\n"
+    "bottle standing upright at the end.\n"
+    "The observation text includes a state[bottle] line with how far the cap has turned relative to the bottle, how far the\n"
+    "bottle itself has turned, whether it is upright, and which hands touch the cap and the bottle.\n") + _RIG_TAIL
 
 
 def move_to_description(require_all=True):
@@ -223,6 +289,36 @@ if A.FINGER_SPACE == "tips":
     EMBODIMENT_NOTES = _pat.sub(FINGER_PARAGRAPH_TIPS, EMBODIMENT_NOTES).replace(_state_pat, _state_new).replace(_hands, _hands_new)
     EMBODIMENT_NOTES_MICROWAVE = _pat.sub(FINGER_PARAGRAPH_TIPS, EMBODIMENT_NOTES_MICROWAVE).replace(_state_pat, _state_new).replace(_hands, _hands_new)
     EMBODIMENT_NOTES_PICK = _pat.sub(FINGER_PARAGRAPH_TIPS, EMBODIMENT_NOTES_PICK).replace(_state_pat, _state_new).replace(_hands, _hands_new)
+    # The tablet and assembly notes were stitched from the pick notes above, before this rewrite: apply it to them too.
+    for _n in ("EMBODIMENT_NOTES_IPAD", "EMBODIMENT_NOTES_ASSEMBLY", "EMBODIMENT_NOTES_BOTTLE"):
+        globals()[_n] = _pat.sub(FINGER_PARAGRAPH_TIPS, globals()[_n]).replace(_state_pat, _state_new).replace(_hands, _hands_new)
+
+
+# Agents read "roll tilts the hand toward the arm's left" as "the palm turns to face left" and chose the wrong sign for every
+# side grip (bottle trials, 2026-10-25): with DEXICL_POSE_WORDS the roll is described by where the palm turns, with worked poses.
+_ROLL_OLD = ("positive roll tilts the hand toward\n  the arm's left (+y at yaw 0). Rotations are applied in the order yaw, pitch, "
+             "roll to the start orientation.")
+_ROLL_NEW = ("roll turns the hand about\n  its own finger axis. Rotations are applied in the order yaw, pitch, roll to the start "
+             "orientation. Where the palm ends up\n  (both hands, yaw 0): roll +1.57 = palm faces RIGHT (-y), roll -1.57 = palm "
+             "faces LEFT (+y), so a hand standing\n  to the LEFT of an object grips it from the side with roll about +1.57 (palm "
+             "facing right, toward it, thumb up) and a hand\n  to the RIGHT of an object with roll about -1.57 (palm facing left, thumb up); pitch +1.57 = fingers point "
+             "straight down with the palm facing\n  back toward the robots (-x); pitch +1.57 with yaw +1.57 = fingers down, palm "
+             "facing right (-y); with yaw -1.57 = fingers\n  down, palm facing left (+y). state[hand_pose] reports where each palm "
+             "actually faces.")
+_STATE_OLD = "grasp-point pose of each hand in the task frame (the same 12 quantities you command);"
+_STATE_NEW = (_STATE_OLD + " ``state[hand_pose]`` says in words, per hand, where the palm faces, where the fingers and the "
+              "thumb point (forward = +x, left = +y, up = +z) and how far the hand is from its commanded pose;")
+if A.POSE_WORDS:
+    for _n in ("EMBODIMENT_NOTES_MICROWAVE", "EMBODIMENT_NOTES_PICK", "EMBODIMENT_NOTES_IPAD", "EMBODIMENT_NOTES_ASSEMBLY",
+               "EMBODIMENT_NOTES_BOTTLE"):
+        assert _ROLL_OLD in globals()[_n] and _STATE_OLD in globals()[_n], _n
+        globals()[_n] = globals()[_n].replace(_ROLL_OLD, _ROLL_NEW).replace(_STATE_OLD, _STATE_NEW)
+
+
+def embodiment_notes():
+    """The embodiment notes of the current task (DEXICL_TASK)."""
+    return {"microwave": EMBODIMENT_NOTES_MICROWAVE, "pick": EMBODIMENT_NOTES_PICK, "ipad": EMBODIMENT_NOTES_IPAD,
+            "assembly": EMBODIMENT_NOTES_ASSEMBLY, "bottle": EMBODIMENT_NOTES_BOTTLE}.get(TASK, EMBODIMENT_NOTES)
 
 
 TOOL_NOTE_DESCRIPTION = ("One or two plain sentences for the human operator watching the robot: describe the scene as it "
@@ -236,6 +332,47 @@ HINDSIGHT_DESCRIPTION = ("What do you know now that you wish you had known at th
 # DEXICL_PRIOR_PROMPT selects how strongly the system prompt pushes the agent to use them: "soft" (tools are merely
 # described) or "guided" (retrieval + finger replay is the prescribed grasp procedure).
 PRIOR_PROMPT = os.environ.get("DEXICL_PRIOR_PROMPT", "guided")
+# DEXICL_EXPERIENCE_TOOLS selects the agent-facing experience interface:
+#   "video"  (default) one tool, retrieve_past_experience, that returns the best-matching clips as raw video frames and nothing
+#            else (no hand-pose overlay, no fingertip numbers, no replay);
+#   "legacy" the interface of the runs up to 2026-10-21: retrieve_hand_prior (text + fingertip keyframes), inspect_experience,
+#            replay_fingers, replay_hand.
+EXPERIENCE_TOOLS = os.environ.get("DEXICL_EXPERIENCE_TOOLS", "video")
+assert EXPERIENCE_TOOLS in ("video", "legacy"), EXPERIENCE_TOOLS
+# Clips returned per retrieve_past_experience call. Fixed on the harness side (2026-10-22): the agent used to pass hand and k
+# itself and narrowed the search to its pre-chosen hand and one clip, which defeated the point of showing it several clips
+# from either hand and letting it decide the arm from what the humans did.
+EXPERIENCE_K = int(os.environ.get("DEXICL_EXPERIENCE_K", "4"))
+# DEXICL_EXPERIENCE_VIEW: "annotated" (default) = frames cropped to the hands with the reconstructed hands drawn on them and
+# per-frame / per-clip motion numbers (tools/vitra1m/annotate.py); "raw" = the uncropped video frames only (runs before 2026-10-25).
+EXPERIENCE_VIEW = os.environ.get("DEXICL_EXPERIENCE_VIEW", "annotated")
+assert EXPERIENCE_VIEW in ("annotated", "raw"), EXPERIENCE_VIEW
+EXPERIENCE_LEGEND = (
+    "Drawn on each frame (the frames are cropped to follow the hands): the person's hands as reconstructed from the video, the "
+    "left hand in pink labelled L and the right hand in cyan labelled R; fingertip dots: red thumb, orange index, yellow middle, "
+    "green ring, violet pinky; a white arrow from each wrist to where it is in the next frame. At the bottom of each frame, per "
+    "hand: 'turn' = how far that hand has rotated about its own long axis (wrist to middle knuckle) since the clip's first frame, "
+    "in degrees, positive = counterclockwise as seen looking from the wrist toward the fingertips; 'gap' = distance from the "
+    "thumb tip to the index tip. Under each clip's caption, one line per hand sums up its motion over the clip in that hand's "
+    "own directions at the start of the clip (toward its fingertips, toward its palm, toward its thumb side), which carry over to "
+    "your hand. The reconstruction is estimated from the video and can be off by a few centimetres and some degrees.")
+assert 1 <= EXPERIENCE_K <= 8, EXPERIENCE_K
+
+PRIOR_NOTE_VIDEO = (
+    " You have access to a record of past human experience: hundreds of thousands of short egocentric video clips of human "
+    f"hands doing everyday tasks in kitchens. Search it by words with retrieve_past_experience(instruction): it returns the "
+    f"{EXPERIENCE_K} clips whose description best matches your sentence, most relevant first, from either hand, each as a strip "
+    "of video frames from the start to the end of the clip" + (", with the person's hands drawn on the frames and their motion "
+    "given in numbers (wrist travel and turn in the hand's own directions, thumb-index gap)" if EXPERIENCE_VIEW == "annotated" else "") + ". Describe the object and the manipulation in your sentence, not a "
+    "hand or a side: the clip descriptions mention hands, so naming one would skew the search toward it. Study the clips before "
+    "acting: which hand the people used and from which side it came, how the wrist is oriented when it makes contact, which part "
+    "of the object it takes hold of, how the fingers close, and how the object moves. If the goal names no hand, both arms are "
+    "yours to use: decide which arm to use from the clips, after looking at them, not before. If the goal assigns you a hand, "
+    "keep to it; clips of the other hand still apply, reflected left-to-right. This is required, not optional: in every episode, "
+    "retrieve past experience for the manipulation you are about to do before your first move, so that neither arm has been sent "
+    "toward the object before you have seen the clips. In the note of your first move after a retrieval, which may run to three "
+    "or four sentences as an exception to the two-sentence rule, name the clip you are following by its id, the arm you chose and "
+    "why, and what else you took from the clip. Each call consumes one LLM call.")
 
 PRIOR_NOTE_SOFT = (
     " You also have two tools backed by a database of about 450k short egocentric video episodes of human hands in "
@@ -295,7 +432,28 @@ PRIOR_NOTE_GUIDED_JOINTS = (
     "grasp or pull anything, search your experience for the manipulation you are about to do and base your hand motion on a "
     "retrieved clip; say in your notes which clip you are following. Each of these tools consumes one LLM call.")
 
-PRIOR_NOTE = (PRIOR_NOTE_GUIDED_TIPS if A.FINGER_SPACE == "tips" else PRIOR_NOTE_GUIDED_JOINTS) if PRIOR_PROMPT == "guided" else PRIOR_NOTE_SOFT
+# DEXICL_REFLECT=1 (2026-10-26): after an episode that was not a success, the next episode opens with a reflection step: the
+# agent must call analyze_failure (what went wrong, its cause, and a search aimed at that failure) before any move. The
+# whole-task query kept returning the same clips, so the agent is pushed to search for the part that failed instead.
+REFLECT = os.environ.get("DEXICL_REFLECT", "0") == "1"
+REFLECT_NOTE = (
+    " After an episode that was not scored a success, the next episode starts with a reflection step: before any move, call "
+    "analyze_failure(what_happened, cause, instruction) once. Look back at the observations of the failed episode, say what went "
+    "wrong and when it started to go wrong, find the cause in your own actions, and search for human experience that shows how "
+    "to do exactly the part that failed, not the whole task again (for example, if a handle slipped out of the fingers while "
+    "pulling, search for how people hook their fingers behind a handle, not for 'open the door' again). This search counts as "
+    "the episode's required retrieval; in the note of your first move after it, say what you will do differently and which "
+    "clip shows it.")
+ANALYZE_FAILURE_DESCRIPTION = (
+    "Reflect on the previous, failed episode and search past human experience for how to avoid that failure. `what_happened`: "
+    "what went wrong in the previous episode, from what you observed: the moment it started to go wrong and how it ended. "
+    "`cause`: the cause in your own actions, in one or two sentences. `instruction`: a short imperative search sentence naming "
+    "the object and the specific part of the manipulation that failed, not the whole task, with no hand or side in it. Returns "
+    f"the {EXPERIENCE_K} best-matching clips exactly as retrieve_past_experience does. Required once at the start of an episode "
+    "that follows a failed one, before any move. Consumes one LLM call.")
+
+PRIOR_NOTE = (PRIOR_NOTE_VIDEO + (REFLECT_NOTE if REFLECT else "") if EXPERIENCE_TOOLS == "video" else
+              (PRIOR_NOTE_GUIDED_TIPS if A.FINGER_SPACE == "tips" else PRIOR_NOTE_GUIDED_JOINTS) if PRIOR_PROMPT == "guided" else PRIOR_NOTE_SOFT)
 if os.environ.get("DEXICL_MW_GOAL", "full") == "open":
     EMBODIMENT_NOTES_MICROWAVE = EMBODIMENT_NOTES_MICROWAVE.replace(
         "Success requires: the hot dog resting inside the microwave, the door closed, and the START button pressed (touched\n"
@@ -310,6 +468,18 @@ if os.environ.get("DEXICL_HAND_CAM", "inhand") == "original":
         if _i >= 0:
             _j = _v.find("thumb side of that hand.", _i) + len("thumb side of that hand.")
             globals()[_n] = _v[:_i] + _orig + _v[_j:]
+
+RETRIEVE_PAST_EXPERIENCE_DESCRIPTION = (
+    "Search a record of past human experience (hundreds of thousands of short egocentric video clips of human hands doing "
+    "everyday tasks) by language and look at the best matches. `instruction`: a short imperative sentence naming the object and "
+    "the manipulation, with no hand or side in it (clip descriptions mention hands, so 'left' or 'right' in your sentence would "
+    f"skew the search toward that hand), e.g. 'Pull the microwave door open by its handle.'. Returns the {EXPERIENCE_K} best-matching clips in rank "
+    "order, from either hand (the search is not filtered by hand and the number of clips is fixed): for each clip, one line "
+    "with its id (P1, P2, ...), description, which hand the person used and duration, followed by one image: the clip's video "
+    "frames from start to end, left to right, top row before bottom row"
+    + (", cropped to the hands, with the person's reconstructed hands drawn on them, and a line per hand with the hand's motion in "
+       "numbers (how far the wrist moved and turned, how the thumb-index gap changed)" if EXPERIENCE_VIEW == "annotated" else "")
+    + ". Consumes one LLM call.")
 
 RETRIEVE_PRIOR_DESCRIPTION = (
     "Search a database of ~450k human-hand video episodes (egocentric kitchen videos with reconstructed 3D hand motion) by "

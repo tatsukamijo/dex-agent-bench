@@ -26,7 +26,7 @@ def _camera(task, side, env):
         from dexicl.mw_env import FRAME_ORIGIN
         p = FRAME_ORIGIN + np.array([0.68, 0.0, 0.10])
         cam.lookat[:] = p; cam.distance = 1.25; cam.elevation = -22; cam.azimuth = 150 if side == "right" else 210
-    elif task == "microwave":
+    elif task in ("microwave", "ipad", "assembly", "bottle"):      # DexJoCo table scenes
         cam.lookat[:] = [-0.35, 0.0, 1.05]; cam.distance = 2.1; cam.elevation = -28; cam.azimuth = 60
     else:
         sgn = -1 if side == "right" else 1
@@ -113,6 +113,20 @@ class Recorder:
             self.clip_cache[episode_name] = arr
         return self.clip_cache[episode_name]
 
+    def _sheet(self, path):
+        """The contact sheet the agent actually received (retrieve_past_experience saves it as exp_<id>_<episode>.jpg)."""
+        if not path:
+            return None
+        if path not in self.clip_cache:
+            img = None
+            try:
+                if Path(path).exists():
+                    img = self.Image.open(path).convert("RGB")
+            except Exception:
+                img = None
+            self.clip_cache[path] = img
+        return self.clip_cache[path]
+
     def set_retrieval(self, query, hits):
         self.query = query
         self.hits = [{**h, "t0": len(self.frames)} for h in hits[:5]]
@@ -151,7 +165,12 @@ class Recorder:
             active = (self.active is not None and h.get("id") == self.active)
             d.rectangle([cx, cy, cx + cell_w - 6, cy + cell_h - 6], fill=CARD_BG, outline=ACCENT if active else (50, 54, 66), width=3 if active else 1)
             arr = self._clip(h["episode"])
-            if arr is not None:
+            sheet = self._sheet(h.get("sheet_path"))
+            if sheet is not None:                         # show exactly what the agent received, not the rendered clip
+                sc = min((cell_w - 18) / sheet.width, th_h / sheet.height)
+                sh = sheet.resize((max(1, int(sheet.width * sc)), max(1, int(sheet.height * sc))))
+                im.paste(sh, (cx + 6 + ((cell_w - 18) - sh.width) // 2, cy + 6))
+            elif arr is not None:
                 fr = arr[(t_frame - h["t0"]) % len(arr)]
                 clip = self.Image.fromarray(fr)
                 sc = min((cell_w - 18) / clip.width, th_h / clip.height)
@@ -258,7 +277,7 @@ def action_summary(prev, tgt):
 def replay_and_record(tdir, t):
     """Deterministic replay of steps.jsonl with frames; returns (recorder, per-entry info list, final metrics)."""
     from dexicl.tasks import make_env, TASK
-    if TASK in ("microwave", "pick"):
+    if TASK in ("microwave", "pick", "ipad", "assembly", "bottle"):
         from dexicl.mw_env import composite
     else:
         from dexicl.env import composite
@@ -296,10 +315,11 @@ def replay_and_record(tdir, t):
             m = env.metrics()
             live = tdir / f"result_e{e['episode']:02d}.json"
             if live.exists():                          # the trial's own scoring (the replay can differ by a hair at thresholds)
-                m = {**m, **{k: v for k, v in json.loads(live.read_text()).items() if k in ("success", "clearance", "held", "upright", "door_angle", "door_opened_max")}}
+                m = {**m, **{k: v for k, v in json.loads(live.read_text()).items() if k in ("success", "clearance", "held", "upright", "door_angle", "door_opened_max", "pressed", "unlocked", "lift_cm", "failed", "cap_turn_deg", "opened")}}
             rec.ep_results.append(bool(m.get("success")))
             rec.status = f"episode {e['episode']}: " + ("SUCCESS" if m.get("success") else "FAIL") + f" ({e['episode_end']})"
-            rec.note = rec.status + (f"  · can clearance {m['clearance'] * 100:.1f} cm, held {m.get('held')}" if "clearance" in m else "")
+            rec.note = rec.status + (f"  · can clearance {m['clearance'] * 100:.1f} cm, held {m.get('held')}" if "clearance" in m else "") \
+                + (f"  · digits {m['pressed']}, unlocked {m.get('unlocked')}" + (f", {m['failed']}" if m.get("failed") else "") if "pressed" in m else "")
             rec.active = None; rec.grab(); rec.hold(FPS * 2)
             info["kind"] = "episode_end"; info["metrics"] = m
             if e["episode"] < len(ep_seeds):
@@ -344,8 +364,10 @@ def replay_and_record(tdir, t):
                 rec.hits = rec.hits + [{**h, "t0": len(rec.frames)} for h in e["hits"][:5 - len(rec.hits)]]
             rec.grab(); rec.hold(FPS // 2)
         elif "retrieve" in e:
-            rec.set_retrieval(e["retrieve"], e.get("hits", []))
-            rec.note = "retrieve_hand_prior: “" + e["retrieve"] + f"” → {len(e.get('hits', []))} clips"; info["kind"] = "retrieve"
+            rec.set_retrieval(e["retrieve"], [{**h, "sheet_path": str(tdir / h["sheet"]) if h.get("sheet") else None} for h in e.get("hits", [])])
+            rec.note = (e.get("tool") or "retrieve_hand_prior") + ": “" + e["retrieve"] + f"” → {len(e.get('hits', []))} clips"; info["kind"] = "retrieve"
+            if e.get("analysis"):                      # analyze_failure (DEXICL_REFLECT): show the agent's own failure analysis
+                rec.note = "failure analysis: " + e["analysis"]["what_happened"] + " Cause: " + e["analysis"]["cause"] + " → search “" + e["retrieve"] + "”"
             rec.grab(); rec.hold(FPS)
         elif "prior_replay" in e:
             from dexicl.prior import replay_dense
@@ -379,7 +401,7 @@ def replay_and_record(tdir, t):
         env.settle(1.0)
     final = env.metrics()
     if (tdir / "result.json").exists():               # live scoring of the trial
-        final = {**final, **{k: v for k, v in json.loads((tdir / "result.json").read_text()).items() if k in ("success", "clearance", "held", "upright", "door_angle", "door_opened_max", "episode_success", "reason")}}
+        final = {**final, **{k: v for k, v in json.loads((tdir / "result.json").read_text()).items() if k in ("success", "clearance", "held", "upright", "door_angle", "door_opened_max", "pressed", "unlocked", "lift_cm", "failed", "cap_turn_deg", "opened", "episode_success", "reason")}}
     if len(rec.ep_results) < len(ep_seeds):          # trial ended without a logged episode end (timeout / crash)
         rec.ep_results.append(bool(final.get("success")))
     rec.status = ("SUCCESS" if final.get("success") else "FAIL") + " (final)"
@@ -442,7 +464,7 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
     met = [f"reason: {sim.get('reason')}", f"calls: {t.get('n_tool_calls', len(infos))}", f"steps: {sim.get('steps')}", f"wall: {t.get('wall_s')} s"]
     if sim.get("episode_success") is not None:
         met.insert(0, "episodes: " + " ".join("✓" if x else "✗" for x in sim["episode_success"]) + f" ({sum(sim['episode_success'])}/{len(sim['episode_success'])})")
-    for k in ("clearance", "max_clearance", "held", "upright", "dist_to_target", "door_angle", "hot_dog_inside", "start_pressed", "released"):
+    for k in ("clearance", "max_clearance", "held", "upright", "dist_to_target", "door_angle", "hot_dog_inside", "start_pressed", "released", "lift_max", "pressed", "unlocked", "failed", "inserted", "peg_end_to_socket_bottom_cm", "insert_max_steps", "cap_turn_deg", "cap_turn_max_deg", "opened"):
         if k in sim:
             met.append(f"{k}: {sim[k]:.3f}" if isinstance(sim[k], float) else f"{k}: {sim[k]}")
     if u:
@@ -477,7 +499,7 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
                          f"<div class='h'><span class='num'>episode {nxt} of {len(t['episode_seeds'])}</span><span class='tool'>new layout (seed {t['episode_seeds'][nxt - 1]})</span></div>"
                          + (f"<img class='obs' src='data:image/png;base64,{b64file(tdir / f'obs_e{nxt:02d}_0000.png')}'>" if (tdir / f"obs_e{nxt:02d}_0000.png").exists() else "") + "</div>")
             continue
-        tool = {"move": "command" if "cmd" in e else "move_to", "replay": "replay_fingers", "retrieve": "retrieve_hand_prior", "rejected": "rejected call", "note": "note"}.get(kind, kind)
+        tool = {"move": "command" if "cmd" in e else "move_to", "replay": "replay_fingers", "retrieve": e.get("tool") or "retrieve_hand_prior", "rejected": "rejected call", "note": "note"}.get(kind, kind)
         note = e.get("note") or e.get("retrieve") or ""
         H.append(f"<div class='card' data-t0='{t0:.2f}' data-call='{info['call']}' data-tool='{html.escape(tool)}' data-note='{html.escape(note, quote=True)}'>")
         H.append(f"<div class='h'><span class='num'>call {info['call']}</span><span class='tool'>{tool}</span>"
@@ -490,6 +512,10 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
             for h in e.get("hits", []):
                 hits_by_id[h["id"]] = h
             H.append("<div class='chips'>" + "".join(f"<span class='chip'>{html.escape(h['id'])}: {html.escape(h['text'])} ({h['hand']}, {h.get('score', 0):.2f})</span>" for h in e.get("hits", [])) + "</div>")
+            for h in e.get("hits", []):            # the frames the agent actually received (retrieve_past_experience)
+                if h.get("sheet") and (tdir / h["sheet"]).exists():
+                    H.append(f"<div class='small'>{html.escape(h['id'])}: video frames shown to the agent</div>"
+                             f"<img class='obs' src='data:image/jpeg;base64,{b64file(tdir / h['sheet'])}'>")
         if kind == "replay":
             pr = e["prior_replay"]; h = hits_by_id.get(pr["id"], {})
             H.append(f"<div class='chips'><span class='chip side'>{pr['side']} hand</span><span class='chip'>{html.escape(pr['id'])}: {html.escape(h.get('text', pr.get('episode', '')))}</span>"
@@ -561,7 +587,7 @@ def index(batch):
             extra_ep = " ".join("✓" if x else "✗" for x in sim["episode_success"])
             sim = {**sim, "episodes": extra_ep}
         rel = tj.parent.name + "/viewer.html"
-        extra = ", ".join(f"{k}={sim[k]:.3f}" if isinstance(sim[k], float) else f"{k}={sim[k]}" for k in ("episodes", "clearance", "held", "upright", "dist_to_target", "door_angle") if k in sim)
+        extra = ", ".join(f"{k}={sim[k]:.3f}" if isinstance(sim[k], float) else f"{k}={sim[k]}" for k in ("episodes", "clearance", "held", "upright", "dist_to_target", "door_angle", "pressed", "unlocked", "inserted", "peg_end_to_socket_bottom_cm", "cap_turn_deg", "opened") if k in sim)
         rows.append(f"<tr><td>{t['seed']}</td><td>{t['side']}</td><td class='{'ok' if t['success'] else 'bad'}'>{'SUCCESS' if t['success'] else 'FAIL'}</td><td>{sim.get('reason')}</td>"
                     f"<td>{t['n_tool_calls']}</td><td>{len(pri)}</td><td>{html.escape(extra)}</td><td>{u.get('output_tokens', 0):,}</td><td>{t.get('wall_s')}</td><td><a href='{rel}'>viewer</a></td></tr>")
     n_ok = sum(1 for tj in batch.glob("*/trial.json") if json.loads(tj.read_text()).get("success"))

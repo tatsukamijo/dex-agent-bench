@@ -20,7 +20,7 @@ HAND_JOINT_RANGE = {  # radians, from the menagerie model
     "ring_MCP_FE": (-0.1745, 1.5708), "ring_MCP_AA": (-0.3491, 0.3491), "ring_PIP": (0.0, 1.7453), "ring_DIP": (0.0, 1.3963),
     "pinky_CMC": (0.0, 0.2618), "pinky_MCP_FE": (-0.1745, 1.5708), "pinky_MCP_AA": (-0.3491, 0.3491), "pinky_PIP": (0.0, 1.7453), "pinky_DIP": (0.0, 1.3963),
 }
-TASK = os.environ.get("DEXICL_TASK", "can")   # "can" (xArm7 rig, dexicl.env), "microwave" / "pick" (DexJoCo scene, dexicl.mw_env / pick_env)
+TASK = os.environ.get("DEXICL_TASK", "can")   # "can" (xArm7 rig, dexicl.env), "microwave" / "pick" / "ipad" / "assembly" / "bottle" (DexJoCo scene, dexicl.mw_env / pick_env / ipad_env / assembly_env / bottle_env)
 EEF_BOUNDS_BY_TASK = {
     "can": {  # per arm, in that arm's base frame
         "x": (0.15, 0.75), "y": (-0.35, 0.35), "z": (0.0, 0.5),
@@ -32,11 +32,17 @@ EEF_BOUNDS_BY_TASK = {
     },
 }
 EEF_BOUNDS_BY_TASK["pick"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame
+EEF_BOUNDS_BY_TASK["ipad"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.ipad_env)
+EEF_BOUNDS_BY_TASK["assembly"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.assembly_env)
+EEF_BOUNDS_BY_TASK["bottle"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.bottle_env)
 EEF_BOUNDS = EEF_BOUNDS_BY_TASK[TASK]
 # Finger action space seen by the agent: "joints" (22 joint angles per hand, the controller space) or "tips" (5 fingertip
 # positions per hand in the hand's wrist frame, metres; converted to joint targets by DexPilot in the MCP server).
 FINGER_SPACE = os.environ.get("DEXICL_FINGER_SPACE", "joints")
 assert FINGER_SPACE in ("joints", "tips"), FINGER_SPACE
+# DexJoCo rig tasks: describe roll by where the palm turns, and add a state[hand_pose] line saying in words where each palm,
+# the fingers and the thumb point and how far each hand is from its commanded pose ("0" = the older angle-only wording).
+POSE_WORDS = os.environ.get("DEXICL_POSE_WORDS", "1") == "1"
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 TIP_DIMS = tuple(f"{f}_tip_{ax}" for f in FINGERS for ax in ("x", "y", "z"))
 TIP_BOUND = (-0.25, 0.25)

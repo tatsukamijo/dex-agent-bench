@@ -29,5 +29,12 @@ Long motions are split into <= 0.24 m / 0.95 rad calls. `pick_check` records fro
 
 ## Hand priors
 
-With `run_trial --prior-port`, the agent also gets `retrieve_hand_prior` / `replay_fingers` (VITRA-1M, see
-`/scratch/tk3817/vitra`); on Torch the trials run through `slurm/prior_trials.sbatch pick <tag> <k> "<seeds>" [prior]`.
+With `run_trial --prior-port`, the agent also gets the past-experience tools (VITRA-1M, see `/scratch/tk3817/vitra`). By default
+(`DEXICL_EXPERIENCE_TOOLS=video`) that is one tool, `retrieve_past_experience(instruction)`, which returns the best-matching
+clips as raw video frames (8 frames per clip, no hand-pose overlay) and nothing else. Its only argument is the sentence to
+search for: the search is never filtered by hand and always returns `DEXICL_EXPERIENCE_K` clips (default 4), so the agent
+cannot narrow what it sees; the caption of each clip states which hand the person used and the prompt asks the agent to choose
+its arm from the clips. The JPEGs the agent received are kept in the trial directory as `exp_<id>_<episode>.jpg` and shown in
+the viewer. `DEXICL_EXPERIENCE_TOOLS=legacy` restores `retrieve_hand_prior`
+/ `inspect_experience` / `replay_fingers` / `replay_hand` (fingertip numbers and replay, the interface of the runs up to
+2026-10-21). On Torch the trials run through `slurm/prior_trials.sbatch pick <tag> <k> "<seeds>" [prior]`.

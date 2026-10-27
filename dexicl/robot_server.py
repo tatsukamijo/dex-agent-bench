@@ -62,7 +62,7 @@ class RobotService:
         self.env = make_env()
         m = self.env.model
         import importlib
-        self.mod = importlib.import_module("dexicl.mw_env" if TASK in ("pick", "microwave") else "dexicl.env")   # scene constants, composite, eef<->pose
+        self.mod = importlib.import_module("dexicl.mw_env" if TASK in ("microwave", "pick", "ipad", "assembly", "bottle") else "dexicl.env")   # scene constants, composite, eef<->pose
         self.substeps = int(round(CONTROL_DT / self.mod.PHYSICS_DT))
         self.arm_names = {s: [m.joint(j).name for j in self.env.arm_jnt[s]] for s in A.SIDES}
         self.hand_names = {s: list(A.HAND_JOINTS) for s in A.SIDES}

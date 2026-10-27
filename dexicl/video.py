@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 os.environ.setdefault("MUJOCO_GL", "egl")
 from dexicl.tasks import make_env, TASK  # noqa: E402
 from dexicl import actions as A  # noqa: E402
-if TASK in ("microwave", "pick"):
+if TASK in ("microwave", "pick", "ipad", "assembly", "bottle"):
     from dexicl.mw_env import CAMERAS, composite  # noqa: E402
 else:
     from dexicl.env import CAMERAS, composite  # noqa: E402
@@ -33,7 +33,7 @@ class VideoRecorder:
         self.call = 0
         self.tp = mujoco.Renderer(env.model, 340, 640)
         self.cam = mujoco.MjvCamera(); self.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-        if TASK in ("microwave", "pick"):
+        if TASK in ("microwave", "pick", "ipad", "assembly", "bottle"):
             self.cam.lookat[:] = [-0.35, 0.0, 1.05]; self.cam.distance = 2.1; self.cam.elevation = -28; self.cam.azimuth = 60
         else:
             sgn = -1 if side == "right" else 1
