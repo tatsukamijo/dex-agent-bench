@@ -245,6 +245,31 @@ EMBODIMENT_NOTES_BOTTLE = _RIG_HEAD + (
     "bottle itself has turned, whether it is upright, and which hands touch the cap and the bottle.\n") + _RIG_TAIL
 
 
+# Door opening (dexicl.door_env): same rig text, a latched door in a frame / a cabinet with a hinged middle door.
+EMBODIMENT_NOTES_DOOR = _RIG_HEAD + (
+    "Scene: a wooden door in a white frame stands on the far side of the table, facing you, its plane 0.88-0.98 m forward of\n"
+    "the rail and its centre at y between +0.01 and +0.07. The door is 36 cm wide and 44 cm tall (3-47 cm above the table),\n"
+    "hinged on its left edge (the +y side) and opening toward you (-x); it cannot open away from you. A metal lever handle\n"
+    "22 cm above the table, 5 cm in from the door's right edge (-y side), sticks out about 6 cm toward you and points toward\n"
+    "the hinge (+y), 12 cm long; an orange mark is at its tip. The door is latched: it only swings while the lever is pressed\n"
+    "down at least 35 degrees (at most 70); released, the lever springs back up and, once the door is back in the frame, the\n"
+    "latch snaps in again. A small stop on the frame keeps the door from swinging away from you.\n"
+    "Success requires: the door opened at least 45 degrees toward you.\n"
+    "The observation text includes a state[door] line with the door's opening angle, how far the lever is pressed, whether the\n"
+    "door is latched, and which hands touch the lever and the door.\n") + _RIG_TAIL
+EMBODIMENT_NOTES_CABINET = _RIG_HEAD + (
+    "Scene: a dark wooden cabinet, 34 cm wide, 28 cm deep and 52 cm tall, stands on the far side of the table facing you, its\n"
+    "centre 0.92-1.00 m forward of the rail (front face 14 cm closer) at y between +0.01 and +0.07. It has a fixed drawer at\n"
+    "the bottom and one at the top, each with a horizontal bar handle, and between them (18-34 cm above the table) a middle\n"
+    "compartment closed by a door 30 cm wide and 14 cm tall. The door is hinged on its right edge (the -y side) and opens toward\n"
+    "you (-x); a vertical metal bar handle, 10 cm long and 3.5 cm out from the door, sits 3.5 cm in from its left edge (+y\n"
+    "side). A magnetic catch holds the door shut: within the first 4 degrees it takes a firm pull (about 2-3 N at the handle);\n"
+    "beyond that it swings freely. An orange mark is at the door's top right corner.\n"
+    "Success requires: the middle door opened at least 60 degrees toward you.\n"
+    "The observation text includes a state[cabinet] line with the door's opening angle, whether it is still held by the\n"
+    "catch, and which hands touch the bar handle and the door.\n") + _RIG_TAIL
+
+
 def move_to_description(require_all=True):
     names = A.ACTION_DIM_NAMES
     bounds = ", ".join(f"{n}: [{A.action_dim_bounds(n)[0]:.3g}, {A.action_dim_bounds(n)[1]:.3g}]" for n in names)
@@ -318,7 +343,8 @@ if A.POSE_WORDS:
 def embodiment_notes():
     """The embodiment notes of the current task (DEXICL_TASK)."""
     return {"microwave": EMBODIMENT_NOTES_MICROWAVE, "pick": EMBODIMENT_NOTES_PICK, "ipad": EMBODIMENT_NOTES_IPAD,
-            "assembly": EMBODIMENT_NOTES_ASSEMBLY, "bottle": EMBODIMENT_NOTES_BOTTLE}.get(TASK, EMBODIMENT_NOTES)
+            "assembly": EMBODIMENT_NOTES_ASSEMBLY, "bottle": EMBODIMENT_NOTES_BOTTLE,
+            "door": EMBODIMENT_NOTES_DOOR, "cabinet": EMBODIMENT_NOTES_CABINET}.get(TASK, EMBODIMENT_NOTES)
 
 
 TOOL_NOTE_DESCRIPTION = ("One or two plain sentences for the human operator watching the robot: describe the scene as it "

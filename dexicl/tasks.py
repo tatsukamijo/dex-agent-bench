@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK = os.environ.get("DEXICL_TASK", "can")
-assert TASK in ("can", "microwave", "pick", "ipad", "assembly", "bottle"), TASK
+assert TASK in ("can", "microwave", "pick", "ipad", "assembly", "bottle", "door", "cabinet"), TASK
 
 if TASK == "microwave":
     from .mw_env import MicrowaveEnv as Env, CAMERAS
@@ -27,6 +27,13 @@ elif TASK == "bottle":
     from .bottle_env import BottleEnv as Env
     from .mw_env import CAMERAS
     DEMO_DIR = ROOT / "data" / "demos_bottle"
+    MAX_LLM_CALLS = 50
+    MAX_DEMO_IMAGES = 48
+elif TASK in ("door", "cabinet"):
+    from .door_env import DoorEnv, CabinetEnv
+    from .mw_env import CAMERAS
+    Env = DoorEnv if TASK == "door" else CabinetEnv
+    DEMO_DIR = ROOT / "data" / f"demos_{TASK}"
     MAX_LLM_CALLS = 50
     MAX_DEMO_IMAGES = 48
 elif TASK == "pick":

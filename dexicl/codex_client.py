@@ -103,8 +103,10 @@ def _content_items(blocks):
 
 
 def run_codex_trial(out, prompt_text, image_paths, sys_prompt, model, effort, tools, max_calls, codex_bin="codex",
-                    timeout=3600, cwd=None):
-    """tools: {name: (callable, description, input_schema)}. Returns (calls, texts, usage, rate, result, rc)."""
+                    timeout=3600, cwd=None, resume_thread=None, log_name="stream.jsonl"):
+    """tools: {name: (callable, description, input_schema)}. Returns (calls, texts, usage, rate, result, rc).
+    The thread is saved by Codex (~/.codex/sessions); result["thread_id"] lets run_trial --resume continue it later with
+    resume_thread (the saved thread keeps its instructions and dynamic tools; `tools` then only maps names to callables)."""
     out = Path(out)
     cwd = Path(cwd or out / "cwd"); cwd.mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
@@ -116,14 +118,15 @@ def run_codex_trial(out, prompt_text, image_paths, sys_prompt, model, effort, to
     # state over NFS ("failed to initialize sqlite state runtime", 2026-10-26: 2 of 3 simultaneous jobs): retry the
     # start with a jittered wait instead of scoring a trial that never ran.
     for attempt in range(6):
-        srv = AppServer(codex_bin, args, log_path=out / "stream.jsonl", env=env)
+        srv = AppServer(codex_bin, args, log_path=out / log_name, env=env)
         try:
             srv.request("initialize", {"clientInfo": {"name": "dexicl", "title": "dexicl trial runner", "version": "0.1"},
                                        "capabilities": {"experimentalApi": True}})   # dynamicTools is an experimental API
             break
         except EOFError:
             srv.close()
-            err = (out / "stream.stderr.txt").read_text() if (out / "stream.stderr.txt").exists() else ""
+            errf = (out / log_name).with_suffix(".stderr.txt")
+            err = errf.read_text() if errf.exists() else ""
             if "state runtime" not in err or attempt == 5:
                 raise
             wait = 15 + random.uniform(0, 30) * (attempt + 1)
@@ -133,13 +136,18 @@ def run_codex_trial(out, prompt_text, image_paths, sys_prompt, model, effort, to
     usage = {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0, "reasoning_output_tokens": 0}
     result = None
     rc = 0
+    thread_id = thread_path = None
     t0 = time.time()
     try:
         srv.send({"jsonrpc": "2.0", "method": "initialized"})
         specs = [{"type": "function", "name": n, "description": d, "inputSchema": s, "deferLoading": False} for n, (_, d, s) in tools.items()]
-        th = srv.request("thread/start", {"model": model, "cwd": str(cwd), "sandbox": "read-only", "approvalPolicy": "never",
-                                          "ephemeral": True, "baseInstructions": sys_prompt, "dynamicTools": specs})
+        if resume_thread:
+            th = srv.request("thread/resume", {"threadId": resume_thread, "excludeTurns": True})
+        else:
+            th = srv.request("thread/start", {"model": model, "cwd": str(cwd), "sandbox": "read-only", "approvalPolicy": "never",
+                                              "ephemeral": False, "baseInstructions": sys_prompt, "dynamicTools": specs})
         thread_id = th["thread"]["id"] if isinstance(th.get("thread"), dict) else th.get("threadId") or th.get("id")
+        thread_path = th["thread"].get("path") if isinstance(th.get("thread"), dict) else None
         inp = [{"type": "text", "text": prompt_text}] + [{"type": "localImage", "path": str(p)} for p in image_paths]
         srv.request("turn/start", {"threadId": thread_id, "input": inp, "effort": effort})
         while time.time() - t0 < timeout:
@@ -204,6 +212,6 @@ def run_codex_trial(out, prompt_text, image_paths, sys_prompt, model, effort, to
     finally:
         srv.close()
     if result is not None:
-        result["errors"] = errors[-5:]
+        result.update({"errors": errors[-5:], "thread_id": thread_id, "thread_path": thread_path})
     rate = rate_snapshots[-1] if rate_snapshots else None
     return calls, texts, usage, rate, result, rc

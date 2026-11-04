@@ -26,7 +26,7 @@ def _camera(task, side, env):
         from dexicl.mw_env import FRAME_ORIGIN
         p = FRAME_ORIGIN + np.array([0.68, 0.0, 0.10])
         cam.lookat[:] = p; cam.distance = 1.25; cam.elevation = -22; cam.azimuth = 150 if side == "right" else 210
-    elif task in ("microwave", "ipad", "assembly", "bottle"):      # DexJoCo table scenes
+    elif task in ("microwave", "ipad", "assembly", "bottle", "door", "cabinet"):      # DexJoCo table scenes
         cam.lookat[:] = [-0.35, 0.0, 1.05]; cam.distance = 2.1; cam.elevation = -28; cam.azimuth = 60
     else:
         sgn = -1 if side == "right" else 1
@@ -277,7 +277,7 @@ def action_summary(prev, tgt):
 def replay_and_record(tdir, t):
     """Deterministic replay of steps.jsonl with frames; returns (recorder, per-entry info list, final metrics)."""
     from dexicl.tasks import make_env, TASK
-    if TASK in ("microwave", "pick", "ipad", "assembly", "bottle"):
+    if TASK in ("microwave", "pick", "ipad", "assembly", "bottle", "door", "cabinet"):
         from dexicl.mw_env import composite
     else:
         from dexicl.env import composite

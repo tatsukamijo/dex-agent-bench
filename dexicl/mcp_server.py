@@ -24,10 +24,14 @@ TRIAL_DIR.mkdir(parents=True, exist_ok=True)
 EPISODE_SEEDS = [int(x) for x in os.environ.get("DEXICL_EPISODE_SEEDS", str(SEED)).split(",") if x.strip()]
 N_EPISODES = len(EPISODE_SEEDS)
 STOP_ON_SUCCESS = os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1"   # end the trial at the first successful episode
+EPISODE_START = int(os.environ.get("DEXICL_EPISODE_START", "1"))   # > 1: a resumed trial (run_trial --resume) continuing here
 
 mcp = FastMCP("sim")
 STATE = {"env": None, "calls": 0, "ended": False, "log": [], "finger_prior": None,
-         "episode": 1, "ep_calls": 0, "episodes": []}        # calls = total; ep_calls = within the current episode
+         "episode": EPISODE_START, "ep_calls": 0, "episodes": []}        # calls = total; ep_calls = within the current episode
+if EPISODE_START > 1:      # resumed trial: the earlier episodes' results and call count come from the trial directory
+    STATE["episodes"] = [json.loads((TRIAL_DIR / f"result_e{i:02d}.json").read_text()) for i in range(1, EPISODE_START)]
+    STATE["calls"] = sum(r["calls"] for r in STATE["episodes"])
 TIPS = A.FINGER_SPACE == "tips"          # agent commands fingertip positions; DexPilot (dexicl.prior) solves the joints
 
 
@@ -49,10 +53,11 @@ def obs_text(e, obs):
 def env():
     if STATE["env"] is None:
         e = make_env()
-        obs = e.reset(seed=EPISODE_SEEDS[0], side=SIDE)
+        obs = e.reset(seed=EPISODE_SEEDS[STATE["episode"] - 1], side=SIDE)
         STATE["env"] = e
-        (TRIAL_DIR / "server_obs_0000.png").write_bytes(png(obs["composite"]))
-        (TRIAL_DIR / "server_obs_0000.txt").write_text(obs_text(e, obs))
+        if EPISODE_START == 1:
+            (TRIAL_DIR / "server_obs_0000.png").write_bytes(png(obs["composite"]))
+            (TRIAL_DIR / "server_obs_0000.txt").write_text(obs_text(e, obs))
     return STATE["env"]
 
 
@@ -98,8 +103,7 @@ def write_result(reason, extra=None):
                 + (f", can clearance {res['clearance']:.3f} m, held={res['held']}" if "clearance" in res else "") + ".\n"
                 f"Episode {ep + 1} of {N_EPISODES} starts now: the same task and embodiment with a new object layout; the scene has "
                 f"been reset and the call budget is {MAX_CALLS} again. Use what you learned. "
-                + (f"Episode {ep} failed, so first call analyze_failure: say what went wrong and why, and search for how to do the "
-                   "part that failed; moves are rejected until you have. " if STATE["reflect_pending"] else "")
+                + (reflect_head(ep) if STATE["reflect_pending"] else "")
                 + "Current observation (episode start).\n")
         return [head + obs_text(e, obs).split("\n", 1)[1], f"cameras {CAMERA_LABEL} (step 0):", Image(data=data, format="png")]
     summary = {"reason": reason, "seed": SEED, "side": SIDE, "calls": STATE["calls"], "object_init": e.object_init, **e.metrics(),
@@ -109,6 +113,28 @@ def write_result(reason, extra=None):
     (TRIAL_DIR / "result.json").write_text(json.dumps(summary, indent=1))
     STATE["ended"] = True
     return None
+
+
+def reflect_head(ep):
+    return (f"Episode {ep} failed, so first call analyze_failure: say what went wrong and why, and search for how to do the "
+            "part that failed; moves are rejected until you have. ")
+
+
+def resume_message(n_more):
+    """Opening of a resumed trial (run_trial --resume): reset to the next episode's layout and return (text, png path) of
+    the user message that continues the saved conversation."""
+    e = env(); ep = STATE["episode"]
+    obs = e.reset(seed=EPISODE_SEEDS[ep - 1], side=SIDE)
+    path = TRIAL_DIR / obs_name(0); path.write_bytes(png(obs["composite"]))
+    last = STATE["episodes"][-1]
+    STATE["reflect_pending"] = P.REFLECT and PRIOR_PORT is not None and not last["success"]
+    text = (f"The trial is extended by {n_more} more episode(s), to {N_EPISODES} in total"
+            + (" (it still ends at the first episode scored a success)" if STOP_ON_SUCCESS else "") + ".\n"
+            f"Episode {ep} of {N_EPISODES} starts now: the same task and embodiment with a new object layout; the scene has "
+            f"been reset and the call budget is {MAX_CALLS} again. Use what you learned. "
+            + (reflect_head(ep - 1) if STATE["reflect_pending"] else "")
+            + "Current observation (episode start).\n" + obs_text(e, obs).split("\n", 1)[1] + f"\ncameras {CAMERA_LABEL} (step 0):")
+    return text, path
 
 
 def log_step(entry):
@@ -175,7 +201,7 @@ def move_to(targets: dict, note: str) -> list:
         extra["tips_achieved"] = {sd: np.round(finger_prior().robot_tips(e, sd), 4).tolist() for sd in A.SIDES}
     log_step({"call": STATE["calls"], "step": obs["step"], "targets": A.vec_to_dict(e.cmd), "requested": targets, "note": note,
               "n_steps": rep["n_steps"], "approver": rep["approver"], "state": obs["state"], "object_pos": obs["object_pos"],
-              "success_now": e.success(), **extra, **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {})})
+              "success_now": e.success(), **extra, **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {})})
     report = f"executing move_to over {rep['n_steps']} steps ({rep['seconds']:.1f}s)\n\n"
     blocks[0] = report + blocks[0]
     return blocks
@@ -207,6 +233,11 @@ PRIOR_PORT = os.environ.get("DEXICL_PRIOR_PORT")   # set by run_trial --prior-po
 if PRIOR_PORT:
     from dexicl import prior as PR
     STATE.update({"prior_client": None, "finger_prior": None, "priors": {}})
+    if EPISODE_START > 1 and (TRIAL_DIR / "steps.jsonl").exists():   # resumed: keep clip ids (P1, P2, ...) unique across the resume
+        for line in open(TRIAL_DIR / "steps.jsonl"):
+            for h in json.loads(line).get("hits") or []:
+                if h.get("id"):
+                    STATE["priors"][h["id"]] = h
 
     def prior():
         if STATE["prior_client"] is None:
@@ -429,7 +460,7 @@ if PRIOR_PORT:
                   "prior_replay": {"id": prior_id, "episode": h["episode"], "human_hand": h["hand"], "side": side, "speed": float(speed), "segment": segment,
                                    "kind": "hand", "translation_scale": float(translation_scale), "q": np.round(q, 4).tolist(), "eef": np.round(eef, 4).tolist()},
                   "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": n, "state": obs["state"], "object_pos": obs["object_pos"],
-                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {})})
+                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {})})
         moved = np.linalg.norm(dt[-1]) * float(translation_scale) * 100
         report = (f"replayed human hand prior {prior_id} (\"{h['text']}\", segment={segment}, speed={speed}): wrist AND fingers, {T} frames over {n} control steps "
                   f"({n * fp.control_dt:.1f}s); the wrist followed the human's relative motion ({moved:.1f} cm of travel) from where it was, the fingers now hold the final posture\n\n")
@@ -469,7 +500,7 @@ if PRIOR_PORT:
                   "prior_replay": {"id": prior_id, "episode": h["episode"], "human_hand": h["hand"], "side": side, "speed": float(speed),
                                    "segment": segment, "q": np.round(q, 4).tolist()},
                   "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": n, "state": obs["state"], "object_pos": obs["object_pos"],
-                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {})})
+                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {})})
         report = (f"replayed human hand prior {prior_id} (\"{h['text']}\", segment={segment}, speed={speed}) on the {side} hand: "
                   f"{len(q)} finger frames over {n} control steps ({n * fp.control_dt:.1f}s); the fingers now hold the final posture, "
                   "the wrist did not move\n\n")

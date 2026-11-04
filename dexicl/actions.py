@@ -35,6 +35,7 @@ EEF_BOUNDS_BY_TASK["pick"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and 
 EEF_BOUNDS_BY_TASK["ipad"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.ipad_env)
 EEF_BOUNDS_BY_TASK["assembly"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.assembly_env)
 EEF_BOUNDS_BY_TASK["bottle"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.bottle_env)
+EEF_BOUNDS_BY_TASK["door"] = EEF_BOUNDS_BY_TASK["cabinet"] = EEF_BOUNDS_BY_TASK["microwave"]   # dexicl.door_env
 EEF_BOUNDS = EEF_BOUNDS_BY_TASK[TASK]
 # Finger action space seen by the agent: "joints" (22 joint angles per hand, the controller space) or "tips" (5 fingertip
 # positions per hand in the hand's wrist frame, metres; converted to joint targets by DexPilot in the MCP server).

@@ -205,16 +205,7 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
         if dry_run:
             return config
         os.environ.update(mcp_env)                       # dexicl.mcp_server reads its trial settings at import
-        from dexicl import mcp_server as S
-        tool_fns = {"move_to": S.move_to, "done": S.done, "give_up": S.give_up}
-        if prior and P.EXPERIENCE_TOOLS == "video":
-            tool_fns["retrieve_past_experience"] = S.retrieve_past_experience
-            if P.REFLECT:
-                tool_fns["analyze_failure"] = S.analyze_failure
-        elif prior:
-            tool_fns.update({"retrieve_hand_prior": S.retrieve_hand_prior, "inspect_experience": S.inspect_experience, "replay_fingers": S.replay_fingers, "replay_hand": S.replay_hand})
-        specs = {t.name: t for t in S.mcp._tool_manager.list_tools()}
-        tools = {n: (fn, specs[n].description, specs[n].parameters) for n, fn in tool_fns.items()}
+        tools = codex_tools(prior)
         from dexicl.codex_client import run_codex_trial
         t0 = time.time()
         calls, texts, usage, rate, result, rc = run_codex_trial(out, text, img_paths, sys_prompt, model, effort, tools, max_calls * episodes,
@@ -254,6 +245,70 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
     return summary
 
 
+def codex_tools(prior):
+    """{name: (callable, description, input schema)} of the sim tools for the Codex backend (dexicl.mcp_server, already
+    configured through os.environ)."""
+    from dexicl import mcp_server as S
+    tool_fns = {"move_to": S.move_to, "done": S.done, "give_up": S.give_up}
+    if prior and P.EXPERIENCE_TOOLS == "video":
+        tool_fns["retrieve_past_experience"] = S.retrieve_past_experience
+        if P.REFLECT:
+            tool_fns["analyze_failure"] = S.analyze_failure
+    elif prior:
+        tool_fns.update({"retrieve_hand_prior": S.retrieve_hand_prior, "inspect_experience": S.inspect_experience, "replay_fingers": S.replay_fingers, "replay_hand": S.replay_hand})
+    specs = {t.name: t for t in S.mcp._tool_manager.list_tools()}
+    return {n: (fn, specs[n].description, specs[n].parameters) for n, fn in tool_fns.items()}
+
+
+def resume_trial(out, more, prior_port=None, prior_authkey="vitra-prior", timeout=3600, codex_bin="codex"):
+    """Continue a finished Codex trial for `more` episodes in its saved conversation (the agent keeps everything it saw).
+    Episodes, steps, observations and results are appended in the same trial directory; trial.json and config.json are
+    updated so the viewer renders all episodes as one trial. The trial settings (task, tools, reflection, ...) are the
+    original ones from mcp.json: __main__ re-executes with them before dexicl.prompts is imported."""
+    out = Path(out).resolve()
+    t = json.loads((out / "trial.json").read_text())
+    thread = (t.get("claude_result") or {}).get("thread_id")
+    if t.get("backend") != "codex" or not thread:
+        raise SystemExit(f"{out}: not resumable (only Codex trials run with a saved conversation have a thread id)")
+    n_old = len(t["episode_results"])
+    seeds = t["episode_seeds"][:n_old]
+    seeds += [seeds[-1] + 2 * i for i in range(1, more + 1)]       # same hand parity, new layouts
+    mcp_env = json.loads((out / "mcp.json").read_text())["mcpServers"]["sim"]["env"]
+    mcp_env.update({"DEXICL_EPISODE_SEEDS": ",".join(map(str, seeds)), "DEXICL_EPISODE_START": str(n_old + 1)})
+    prior = bool(t.get("prior"))
+    if prior:
+        if prior_port is None:
+            raise SystemExit("this trial used the hand-prior tools: pass --prior-port")
+        mcp_env.update({"DEXICL_PRIOR_PORT": str(prior_port), "DEXICL_PRIOR_AUTHKEY": prior_authkey})
+    os.environ.update(mcp_env)
+    tools = codex_tools(prior)
+    from dexicl import mcp_server as S
+    from dexicl.codex_client import run_codex_trial
+    text, img = S.resume_message(more)
+    k = len(t.get("resumes", [])) + 1
+    t0 = time.time()
+    calls, texts, usage, rate, result, rc = run_codex_trial(out, text, [img], None, t["model"], t["effort"], tools, t["max_calls"] * more,
+                                                            codex_bin=codex_bin, timeout=timeout, resume_thread=thread,
+                                                            log_name=f"stream_resume{k}.jsonl")
+    cfg = json.loads((out / "config.json").read_text())
+    cfg.update({"episodes": len(seeds), "episode_seeds": seeds})
+    (out / "config.json").write_text(json.dumps(cfg, indent=1))
+    res_path = out / "result.json"
+    if res_path.stat().st_mtime < t0:                    # not rewritten: the agent stopped without ending the last episode
+        sim_result = replay_score(out, t["seed"], t["side"])
+    else:
+        sim_result = json.loads(res_path.read_text())
+    seg = {"episodes": more, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "returncode": rc, "wall_s": round(time.time() - t0, 1),
+           "n_tool_calls": len(calls), "usage": usage, "rate_limit": rate, "claude_result": result}
+    t.update({"episodes": len(seeds), "episode_seeds": seeds, "resumes": t.get("resumes", []) + [seg],
+              "n_tool_calls": t["n_tool_calls"] + len(calls), "calls": t["calls"] + [c["name"] for c in calls],
+              "usage": usage, "rate_limit": rate, "final_text": texts[-1][:2000] if texts else t.get("final_text", ""),
+              "episode_results": [json.loads(f.read_text()) for f in sorted(out.glob("result_e*.json"))],
+              "sim": sim_result, "success": bool(sim_result and sim_result.get("success"))})
+    (out / "trial.json").write_text(json.dumps(t, indent=1))
+    return t
+
+
 def replay_score(out, seed, side):
     """Score a trial from its step log by deterministic replay (used when the model stopped without done/give_up)."""
     steps_path = Path(out) / "steps.jsonl"
@@ -290,7 +345,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, required=True)
-    ap.add_argument("--side", default="bimanual" if TASK in ("microwave", "ipad", "assembly", "bottle") else "right")
+    ap.add_argument("--side", default="bimanual" if TASK in ("microwave", "ipad", "assembly", "bottle", "door", "cabinet") else "right")
     ap.add_argument("--k", type=int, default=0)
     ap.add_argument("--model", default="claude-fable-5-1")
     ap.add_argument("--effort", default="medium")
@@ -302,7 +357,18 @@ if __name__ == "__main__":
     ap.add_argument("--prior-authkey", default="vitra-prior")
     ap.add_argument("--backend", default="claude", choices=("claude", "codex"), help="claude: `claude -p`; codex: `codex exec` (OpenAI models)")
     ap.add_argument("--episodes", type=int, default=1, help="episodes per trial in one conversation (seeds seed, seed+2, ...)")
-    a = ap.parse_args()
+    ap.add_argument("--resume", default=None, help="trial dir of a finished Codex trial to continue in its saved conversation")
+    ap.add_argument("--more", type=int, default=5, help="--resume: number of additional episodes")
+    a, _ = ap.parse_known_args(["--out", "_", "--seed", "0"] + sys.argv[1:]) if "--resume" in sys.argv else (ap.parse_args(), None)
+    if a.resume:
+        if os.environ.get("DEXICL_RESUMING") != "1":     # re-run with the trial's own settings so dexicl.prompts sees them
+            env_ = json.loads((Path(a.resume) / "mcp.json").read_text())["mcpServers"]["sim"]["env"]
+            os.environ.update({k_: v for k_, v in env_.items() if k_ not in ("DEXICL_PRIOR_PORT", "DEXICL_PRIOR_AUTHKEY")})
+            os.environ["DEXICL_RESUMING"] = "1"
+            os.execv(sys.executable, [sys.executable, "-m", "dexicl.run_trial", *sys.argv[1:]])
+        s = resume_trial(a.resume, a.more, prior_port=a.prior_port, prior_authkey=a.prior_authkey)
+        print(json.dumps({k_: s.get(k_) for k_ in ("seed", "side", "success", "n_tool_calls", "episodes")}, indent=1))
+        sys.exit(0)
     s = run_trial(a.out, a.seed, a.side, a.k, a.model, a.demo_dir, a.max_calls, a.effort, not a.partial, dry_run=a.dry_run,
                   prior_port=a.prior_port, prior_authkey=a.prior_authkey, backend=a.backend, episodes=a.episodes)
     print(json.dumps({k_: v for k_, v in s.items() if k_ in ("seed", "side", "k", "success", "n_tool_calls", "usage", "wall_s", "returncode")}, indent=1))
