@@ -201,10 +201,129 @@ def move_to(targets: dict, note: str) -> list:
         extra["tips_achieved"] = {sd: np.round(finger_prior().robot_tips(e, sd), 4).tolist() for sd in A.SIDES}
     log_step({"call": STATE["calls"], "step": obs["step"], "targets": A.vec_to_dict(e.cmd), "requested": targets, "note": note,
               "n_steps": rep["n_steps"], "approver": rep["approver"], "state": obs["state"], "object_pos": obs["object_pos"],
-              "success_now": e.success(), **extra, **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {})})
+              "success_now": e.success(), **extra, **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {}), **({"task": e.task_status()} if hasattr(e, "task_status") else {})})
     report = f"executing move_to over {rep['n_steps']} steps ({rep['seconds']:.1f}s)\n\n"
     blocks[0] = report + blocks[0]
     return blocks
+
+
+if A.GRASP_TOOL:
+    from dexicl import grasps as GR
+
+    def hand_contacts(e, side):
+        """{finger or 'palm': {touched body name: normal force N}} for one hand; own-hand contacts excluded."""
+        import mujoco
+        m, d = e.model, e.data
+        own = e.hand_geoms[side]
+        tip_of = {g: f for f in GR.FINGERS for g in e.fingertip_geoms[side][f]}
+        out = {}
+        f6 = np.zeros(6)
+        for i in range(d.ncon):
+            c = d.contact[i]
+            for mine, other in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
+                if mine in own and other not in own:
+                    b = m.geom_bodyid[other]
+                    name = m.body(b).name or ("static scene" if b == 0 else f"body {b}")
+                    mujoco.mj_contactForce(m, d, i, f6)
+                    part = tip_of.get(mine, "palm/other hand link")
+                    out.setdefault(part, {})
+                    out[part][name] = out[part].get(name, 0.0) + abs(float(f6[0]))
+        return out
+
+    def contact_text(e, side, g=None):
+        hc = hand_contacts(e, side)
+        parts = []
+        for part in list(GR.FINGERS) + ["palm/other hand link"]:
+            touched = hc.get(part, {})
+            tgt = f" (target {g['force'][part]:g} N)" if g and part in g.get("force", {}) else ""
+            if touched:
+                parts.append(f"{part}: " + ", ".join(f"{v:.1f} N on {k}" for k, v in sorted(touched.items(), key=lambda kv: -kv[1])) + tgt)
+            elif part != "palm/other hand link":
+                parts.append(f"{part}: no contact{tgt}")
+        return "; ".join(parts), hc
+
+    @mcp.tool(description=("Set one hand's 22 finger joints to a GRASP-taxonomy template (see the grasp template table in the "
+                           "embodiment notes). side: 'left' or 'right'. grasp_id: template number, one of "
+                           + ", ".join(str(k) for k in GR.G) + ". overrides: optional {joint name without side prefix: radians} "
+                           "replacing individual template angles. The arm holds its pose; fingers move at the normal finger speed. "
+                           "note: as for move_to."))
+    def grasp(side: str, grasp_id: int, note: str, overrides: dict = None) -> list:
+        STATE["calls"] += 1; STATE["ep_calls"] += 1
+        if STATE["ended"]:
+            return ["The trial has already ended; no further motion is possible."]
+        e = env()
+        if STATE["ep_calls"] > MAX_CALLS:
+            cont = write_result("budget_exhausted")
+            return cont or [f"LLM call budget of {MAX_CALLS} exhausted; the trial has ended and is being scored."]
+        overrides = overrides or {}
+        errs = []
+        if side not in A.SIDES:
+            errs.append(f"side must be one of {list(A.SIDES)}")
+        try:
+            gid = int(grasp_id)
+        except Exception:
+            gid = None
+        if gid not in GR.G:
+            errs.append(f"unknown grasp_id {grasp_id!r}; valid: {list(GR.G)}")
+        bad = [k for k in overrides if k not in A.HAND_JOINTS]
+        if bad:
+            errs.append(f"unknown joint names in overrides: {bad[:6]} (use names like 'index_PIP' without the side prefix)")
+        nonnum = [k for k, v in overrides.items() if not isinstance(v, (int, float))]
+        if nonnum:
+            errs.append(f"non-numeric override values for {nonnum[:6]}")
+        if errs:
+            msg = "grasp rejected; no motion executed. " + "; ".join(errs) + "."
+            log_step({"call": STATE["calls"], "step": e.step_count, "rejected": msg, "grasp": {"side": side, "grasp_id": grasp_id, "overrides": overrides}, "note": note})
+            blocks, obs = obs_blocks(e, [msg], prefix="")
+            return blocks
+        g = GR.G[gid]
+        q = GR.mirror(g["posture"], side)
+        for k, v in overrides.items():
+            q[A.HAND_JOINTS.index(k)] = float(v)
+        vec = e.cmd.copy()
+        i0 = A.DIM_INDEX[f"{side}_x"]
+        vec[i0 + 6:i0 + 28] = q
+        rep = e.execute(vec)
+        forces = e.fingertip_forces(side)
+        frep, hc = contact_text(e, side, g)
+        blocks, obs = obs_blocks(e, rep["approver"])
+        blocks[0] = (f"executing grasp #{gid} {g['name']} on the {side} hand" + (f" with overrides {overrides}" if overrides else "")
+                     + f" over {rep['n_steps']} steps ({rep['seconds']:.1f}s)\ncontacts of the {side} hand after the grasp (normal force and the body touched): {frep}\n\n" + blocks[0])
+        log_step({"call": STATE["calls"], "step": obs["step"], "grasp": {"side": side, "grasp_id": gid, "name": g["name"], "overrides": overrides},
+                  "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": rep["n_steps"], "approver": rep["approver"], "state": obs["state"],
+                  "object_pos": obs["object_pos"], "fingertip_forces": {k: round(v, 3) for k, v in forces.items()},
+                  "hand_contacts": {p: {b: round(v, 2) for b, v in d_.items()} for p, d_ in hc.items()}, "success_now": e.success(),
+                  **({"door_angle": round(e.door_angle(), 4)} if hasattr(e, "door_angle") else {})})
+        return blocks
+
+    @mcp.tool(description=("Open one hand: all 22 finger joints of that hand go to 0 (flat open hand). side: 'left' or 'right'. "
+                           "The arm holds its pose. note: as for move_to."))
+    def release(side: str, note: str) -> list:
+        STATE["calls"] += 1; STATE["ep_calls"] += 1
+        if STATE["ended"]:
+            return ["The trial has already ended; no further motion is possible."]
+        e = env()
+        if STATE["ep_calls"] > MAX_CALLS:
+            cont = write_result("budget_exhausted")
+            return cont or [f"LLM call budget of {MAX_CALLS} exhausted; the trial has ended and is being scored."]
+        if side not in A.SIDES:
+            msg = f"release rejected; no motion executed. side must be one of {list(A.SIDES)}."
+            log_step({"call": STATE["calls"], "step": e.step_count, "rejected": msg, "release": {"side": side}, "note": note})
+            blocks, obs = obs_blocks(e, [msg], prefix="")
+            return blocks
+        vec = e.cmd.copy()
+        i0 = A.DIM_INDEX[f"{side}_x"]
+        vec[i0 + 6:i0 + 28] = 0.0
+        rep = e.execute(vec)
+        crep, hc = contact_text(e, side)
+        blocks, obs = obs_blocks(e, rep["approver"])
+        blocks[0] = (f"executing release of the {side} hand over {rep['n_steps']} steps ({rep['seconds']:.1f}s)\ncontacts of the {side} hand "
+                     f"after the release (normal force and the body touched): {crep}\n\n" + blocks[0])
+        log_step({"call": STATE["calls"], "step": obs["step"], "release": {"side": side}, "targets": A.vec_to_dict(e.cmd), "note": note,
+                  "n_steps": rep["n_steps"], "approver": rep["approver"], "state": obs["state"], "object_pos": obs["object_pos"],
+                  "hand_contacts": {p: {b: round(v, 2) for b, v in d_.items()} for p, d_ in hc.items()}, "success_now": e.success(),
+                  **({"door_angle": round(e.door_angle(), 4)} if hasattr(e, "door_angle") else {})})
+        return blocks
 
 
 EP_NOTE = ("" if N_EPISODES == 1 else f" This trial has {'up to ' if STOP_ON_SUCCESS else ''}{N_EPISODES} episodes" + (" and ends at the first success" if STOP_ON_SUCCESS else "") + ": the episode ends and is scored, then the next episode "
@@ -239,10 +358,13 @@ if PRIOR_PORT:
                 if h.get("id"):
                     STATE["priors"][h["id"]] = h
 
-    def prior():
+    def prior_client():
         if STATE["prior_client"] is None:
             STATE["prior_client"] = PR.PriorClient(PRIOR_PORT, os.environ.get("DEXICL_PRIOR_AUTHKEY", "vitra-prior"))
-        return STATE["prior_client"], finger_prior()
+        return STATE["prior_client"]
+
+    def prior():
+        return prior_client(), finger_prior()     # the legacy replay tools need the MuJoCo finger retargeting too
 
     # DEXICL_EXPERIENCE_TOOLS (dexicl.prompts): "video" registers retrieve_past_experience only; "legacy" registers the
     # four older tools below. The legacy functions stay importable either way, just unregistered.
@@ -270,7 +392,7 @@ if PRIOR_PORT:
 
         def experience_blocks(instruction, tool="retrieve_past_experience", extra_log=None):
             """Search + contact sheets for one retrieval; logged as one step with the tool name and any extra fields."""
-            client, _ = prior()
+            client = prior_client()        # video retrieval needs only the search client (works for DexSuite tasks too)
             annotated = P.EXPERIENCE_VIEW == "annotated"
             t0 = time.perf_counter()
             try:                                         # search + all sheets in one round trip, rendered in parallel server-side
@@ -460,7 +582,7 @@ if PRIOR_PORT:
                   "prior_replay": {"id": prior_id, "episode": h["episode"], "human_hand": h["hand"], "side": side, "speed": float(speed), "segment": segment,
                                    "kind": "hand", "translation_scale": float(translation_scale), "q": np.round(q, 4).tolist(), "eef": np.round(eef, 4).tolist()},
                   "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": n, "state": obs["state"], "object_pos": obs["object_pos"],
-                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {})})
+                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {}), **({"task": e.task_status()} if hasattr(e, "task_status") else {})})
         moved = np.linalg.norm(dt[-1]) * float(translation_scale) * 100
         report = (f"replayed human hand prior {prior_id} (\"{h['text']}\", segment={segment}, speed={speed}): wrist AND fingers, {T} frames over {n} control steps "
                   f"({n * fp.control_dt:.1f}s); the wrist followed the human's relative motion ({moved:.1f} cm of travel) from where it was, the fingers now hold the final posture\n\n")
@@ -500,7 +622,7 @@ if PRIOR_PORT:
                   "prior_replay": {"id": prior_id, "episode": h["episode"], "human_hand": h["hand"], "side": side, "speed": float(speed),
                                    "segment": segment, "q": np.round(q, 4).tolist()},
                   "targets": A.vec_to_dict(e.cmd), "note": note, "n_steps": n, "state": obs["state"], "object_pos": obs["object_pos"],
-                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {})})
+                  "success_now": e.success(), **({"door_angle": round(e.door_angle(), 4), "inside": e.hot_dog_inside(), "pressed": bool(e.pressed)} if hasattr(e, "door_angle") else {}), **({"tablet": e.tablet_status()} if hasattr(e, "tablet_status") else {}), **({"assembly": e.assembly_status()} if hasattr(e, "assembly_status") else {}), **({"bottle": e.bottle_status()} if hasattr(e, "bottle_status") else {}), **({"door": e.door_status()} if hasattr(e, "door_status") else {}), **({"task": e.task_status()} if hasattr(e, "task_status") else {})})
         report = (f"replayed human hand prior {prior_id} (\"{h['text']}\", segment={segment}, speed={speed}) on the {side} hand: "
                   f"{len(q)} finger frames over {n} control steps ({n * fp.control_dt:.1f}s); the fingers now hold the final posture, "
                   "the wrist did not move\n\n")

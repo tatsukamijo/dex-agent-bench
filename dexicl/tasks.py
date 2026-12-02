@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK = os.environ.get("DEXICL_TASK", "can")
-assert TASK in ("can", "microwave", "pick", "ipad", "assembly", "bottle", "door", "cabinet"), TASK
+assert TASK in ("can", "microwave", "pick", "ipad", "assembly", "bottle", "door", "cabinet", "ds_open_safe", "ds_make_coffee"), TASK
 
 if TASK == "microwave":
     from .mw_env import MicrowaveEnv as Env, CAMERAS
@@ -33,6 +33,11 @@ elif TASK in ("door", "cabinet"):
     from .door_env import DoorEnv, CabinetEnv
     from .mw_env import CAMERAS
     Env = DoorEnv if TASK == "door" else CabinetEnv
+    DEMO_DIR = ROOT / "data" / f"demos_{TASK}"
+    MAX_LLM_CALLS = 50
+    MAX_DEMO_IMAGES = 48
+elif TASK.startswith("ds_"):     # DexSuite (Genesis) task, one floating right Sharpa hand: dexicl.dexsuite_env
+    from .dexsuite_env import DexSuiteEnv as Env, CAMERAS
     DEMO_DIR = ROOT / "data" / f"demos_{TASK}"
     MAX_LLM_CALLS = 50
     MAX_DEMO_IMAGES = 48

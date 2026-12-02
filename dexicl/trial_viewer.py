@@ -77,16 +77,19 @@ class Recorder:
     score so far; footer = the agent's note and fingertip contacts."""
 
     def __init__(self, env, task, side, composite, n_episodes=1, out_path=None):
-        import mujoco
         from PIL import Image, ImageDraw, ImageFont
         self.env, self.composite, self.side = env, composite, side
         self.n_episodes = n_episodes
-        self.tp = mujoco.Renderer(env.model, TP_H, TP_W)
-        for r in (self.tp, env.renderer):            # shadows and reflections cost most of the software rendering time
-            if r is not None:
-                r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
-                r.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
-        self.cam = _camera(task, side, env)
+        if env.model is None:                         # DexSuite (Genesis): the env renders its own third-person camera
+            self.tp = self.cam = None
+        else:
+            import mujoco
+            self.tp = mujoco.Renderer(env.model, TP_H, TP_W)
+            for r in (self.tp, env.renderer):            # shadows and reflections cost most of the software rendering time
+                if r is not None:
+                    r.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = 0
+                    r.scene.flags[mujoco.mjtRndFlag.mjRND_REFLECTION] = 0
+            self.cam = _camera(task, side, env)
         self.frames = FrameSink(out_path) if out_path else []  # streamed to disk when the output path is known up front
         self.episode, self.ep_results = 1, []
         self.call, self.note, self.status = 0, "", ""
@@ -197,10 +200,13 @@ class Recorder:
     def grab(self, env=None):
         env = env or self.env
         from dexicl.tasks import CAMERAS
+        if self.tp is None:
+            tp = self.Image.fromarray(env.third_person()).resize((TP_W, TP_H))   # also refreshes the agent cameras below
         imgs = {c: env.render(c) for c in CAMERAS}
         comp = self.Image.fromarray(self.composite(imgs, env.step_count)).resize((TP_W, COMP_H))
-        self.tp.update_scene(env.data, camera=self.cam)
-        tp = self.Image.fromarray(self.tp.render())
+        if self.tp is not None:
+            self.tp.update_scene(env.data, camera=self.cam)
+            tp = self.Image.fromarray(self.tp.render())
         W = TP_W + PANEL_W; H = HEADER_H + TP_H + COMP_H + FOOTER_H
         frame = self.Image.new("RGB", (W, H), BG)
         frame.paste(tp, (0, HEADER_H)); frame.paste(comp, (0, HEADER_H + TP_H))
@@ -224,7 +230,7 @@ class Recorder:
         for i, line in enumerate(self._wrap(self.note or "", 150)[:2]):
             self._text(d, (14, y + 8 + 19 * i), line, self.font, fill=(215, 228, 255))
         sides = (self.side,) if self.side in A.SIDES else A.SIDES
-        contact = "  ".join(f"{sd}: " + (", ".join(f"{f} {v:.0f} N" for f, v in env.fingertip_forces(sd).items() if v > 0.5) or "no contact") for sd in sides)
+        contact = "not measured in this simulator" if not hasattr(env, "fingertip_forces") else "  ".join(f"{sd}: " + (", ".join(f"{f} {v:.0f} N" for f, v in env.fingertip_forces(sd).items() if v > 0.5) or "no contact") for sd in sides)
         self._text(d, (14, y + 48), "fingertip contact  " + contact, self.font_s, fill=MUTED)
         if frame.height % 2:
             frame = frame.crop((0, 0, W, frame.height - 1))
@@ -244,7 +250,7 @@ class Recorder:
             # crf 26 keeps even a 10-minute coding-agent replay (~5000 frames) under the 30 MiB upload limit
             imageio.mimwrite(path, self.frames, fps=FPS, codec="libx264", pixelformat="yuv420p", macro_block_size=1,
                              output_params=["-crf", "26", "-preset", "medium", "-movflags", "+faststart"])
-        self.tp.close()
+        if self.tp is not None: self.tp.close()
 
 
 def action_summary(prev, tgt):
@@ -279,9 +285,11 @@ def replay_and_record(tdir, t):
     from dexicl.tasks import make_env, TASK
     if TASK in ("microwave", "pick", "ipad", "assembly", "bottle", "door", "cabinet"):
         from dexicl.mw_env import composite
+    elif TASK.startswith("ds_"):
+        from dexicl.dexsuite_env import composite
     else:
         from dexicl.env import composite
-    env = make_env()
+    env = make_env(viewer=True) if TASK.startswith("ds_") else make_env()
     ep_seeds = t.get("episode_seeds") or [t["seed"]]
     env.reset(seed=ep_seeds[0], side=t["side"])
     rec = Recorder(env, TASK, t["side"], composite, n_episodes=len(ep_seeds), out_path=tdir / "rollout.mp4")
@@ -386,7 +394,7 @@ def replay_and_record(tdir, t):
             info["kind"] = "move"; info["action"] = action_summary(prev, vec)
             env.execute(vec, frame_cb=rec.grab)
         info["step1"] = env.step_count; info["f1"] = len(rec.frames)
-        info["forces"] = {sd: env.fingertip_forces(sd) for sd in A.SIDES}
+        info["forces"] = {sd: env.fingertip_forces(sd) for sd in A.SIDES} if hasattr(env, "fingertip_forces") else {sd: {} for sd in A.SIDES}
         info["success_now"] = bool(env.success())
         try:
             info["clearance"] = round(float(env.clearance()), 3)

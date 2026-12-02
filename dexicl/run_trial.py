@@ -27,7 +27,7 @@ def scene_version():
     """Short hash of the files that define the scene and the controller, so a replay can be checked against the trial."""
     import hashlib
     h = hashlib.sha1()
-    for f in ("mw_env.py", "pick_env.py", "ipad_env.py", "assembly_env.py", "bottle_env.py", "env.py", "scene.py", "actions.py", "prior.py"):
+    for f in ("mw_env.py", "pick_env.py", "ipad_env.py", "assembly_env.py", "bottle_env.py", "door_env.py", "dexsuite_env.py", "env.py", "scene.py", "actions.py", "prior.py"):
         pth = Path(__file__).resolve().parent / f
         if pth.exists():
             h.update(pth.read_bytes())
@@ -61,6 +61,9 @@ def initial_observation(seed, side, out):
 
 def build_user_message(instruction, demos, obs_blocks):
     content = [{"type": "text", "text": f"Goal: {instruction}"}]
+    if A.GRASP_TOOL:
+        content.append({"type": "text", "text": "GRASP taxonomy (Feix et al. 2016), the human grasps behind the grasp templates:"})
+        content.append(img_block((ROOT / "data" / "grasp_taxonomy_feix2016.png").read_bytes()))
     if demos:
         content.append({"type": "text", "text": (
             f"\nBelow are {len(demos)} expert demonstration(s) of this task on this rig with different initial object "
@@ -165,8 +168,11 @@ def summarize_events(events):
 
 def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", require_all=True, demo_seeds=None,
               timeout=3600, dry_run=False, claude_bin="claude", prior_port=None, prior_authkey="vitra-prior",
-              backend="claude", codex_bin="codex", episodes=1):
+              backend="claude", codex_bin="codex", episodes=1, continue_from=None):
+    """continue_from: a finished Codex trial dir; this trial (possibly a different task) then runs in that trial's saved
+    conversation, opened by a message that says the environment changed and describes the new scene (task transfer)."""
     out = Path(out).resolve()
+    src = json.loads((Path(continue_from) / "trial.json").read_text()) if continue_from else None
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -191,7 +197,7 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
     (out / "mcp.json").write_text(json.dumps(mcp_cfg))
     config = {"task": TASK, "seed": seed, "side": side, "k": k, "demo_seeds": [d["seed"] for d in demos], "demo_sides": [d["side"] for d in demos],
               "model": model, "effort": effort, "max_calls": max_calls, "require_all": require_all, "object_init": info["object_init"],
-              "instruction": info["instruction"], "prior": prior, "prior_prompt": P.PRIOR_PROMPT if prior else None, "experience_tools": P.EXPERIENCE_TOOLS if prior else None, "experience_k": P.EXPERIENCE_K if prior and P.EXPERIENCE_TOOLS == "video" else None, "experience_view": P.EXPERIENCE_VIEW if prior and P.EXPERIENCE_TOOLS == "video" else None, "finger_space": A.FINGER_SPACE, "pose_words": A.POSE_WORDS, "reflect": P.REFLECT if prior and P.EXPERIENCE_TOOLS == "video" else None, "stop_on_success": os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1", "episodes": episodes, "episode_seeds": episode_seeds, "backend": backend,
+              "instruction": info["instruction"], "prior": prior, "prior_prompt": P.PRIOR_PROMPT if prior else None, "experience_tools": P.EXPERIENCE_TOOLS if prior else None, "experience_k": P.EXPERIENCE_K if prior and P.EXPERIENCE_TOOLS == "video" else None, "experience_view": P.EXPERIENCE_VIEW if prior and P.EXPERIENCE_TOOLS == "video" else None, "finger_space": A.FINGER_SPACE, "grasp_tool": A.GRASP_TOOL, "scene_notes": os.environ.get("DEXICL_SCENE_NOTES", "1"), "pose_words": A.POSE_WORDS, "reflect": P.REFLECT if prior and P.EXPERIENCE_TOOLS == "video" else None, "stop_on_success": os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1", "episodes": episodes, "episode_seeds": episode_seeds, "backend": backend,
               "scene_version": scene_version(), "mw_goal": os.environ.get("DEXICL_MW_GOAL", "full"), "ipad_rule": os.environ.get("DEXICL_IPAD_RULE", "free") if TASK == "ipad" else None, "assembly_rule": os.environ.get("DEXICL_ASSEMBLY_RULE", "free") if TASK == "assembly" else None, "hand_cam": os.environ.get("DEXICL_HAND_CAM", "inhand"), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (out / "config.json").write_text(json.dumps(config, indent=1))
     if backend == "codex":
@@ -201,6 +207,8 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
         img_paths = []
         for i, data in enumerate(images, 1):
             pth = out / f"prompt_image_{i:02d}.png"; pth.write_bytes(data); img_paths.append(pth)
+        if src:
+            text = transfer_preface(src, episodes, max_calls) + text
         (out / "prompt.txt").write_text(text)
         if dry_run:
             return config
@@ -209,14 +217,15 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
         from dexicl.codex_client import run_codex_trial
         t0 = time.time()
         calls, texts, usage, rate, result, rc = run_codex_trial(out, text, img_paths, sys_prompt, model, effort, tools, max_calls * episodes,
-                                                                codex_bin=codex_bin, timeout=timeout)
+                                                                codex_bin=codex_bin, timeout=timeout,
+                                                                resume_thread=(src["claude_result"] or {}).get("thread_id") if src else None)
     else:
         if dry_run:
             return config
         cmd = [claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--model", model, "--effort", effort, "--system-prompt", sys_prompt, "--tools", "",
                "--mcp-config", str(out / "mcp.json"), "--strict-mcp-config",
-               "--allowedTools", "mcp__sim__move_to", "mcp__sim__done", "mcp__sim__give_up", *(PRIOR_TOOLS if prior else ()),
+               "--allowedTools", "mcp__sim__move_to", "mcp__sim__done", "mcp__sim__give_up", *(("mcp__sim__grasp", "mcp__sim__release") if A.GRASP_TOOL else ()), *(PRIOR_TOOLS if prior else ()),
                "--max-turns", str(episodes * max_calls + episodes + 2), "--setting-sources", "", "--no-session-persistence"]
         env = {k_: v for k_, v in os.environ.items() if k_ not in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
         t0 = time.time()
@@ -240,9 +249,22 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
                "episode_results": [json.loads(f.read_text()) for f in ep_res],
                "calls": [c["name"] for c in calls], "usage": usage, "rate_limit": rate, "claude_result": result,
                "final_text": texts[-1][:2000] if texts else "", "sim": sim_result,
-               "success": bool(sim_result and sim_result.get("success"))}
+               "success": bool(sim_result and sim_result.get("success")),
+               "continued_from": str(Path(continue_from).resolve()) if continue_from else None}
     (out / "trial.json").write_text(json.dumps(summary, indent=1))
     return summary
+
+
+def transfer_preface(src, episodes, max_calls):
+    """Opening of a task-transfer trial: the environment changed after the source trial's episodes."""
+    notes = P.embodiment_notes()
+    scene = "Scene: " + notes.split("Scene: ", 1)[1].split("An inverse-kinematics layer", 1)[0] if "Scene: " in notes else notes
+    n_src = len(src.get("episode_results") or [])
+    return (f"The previous task is over ({n_src} episode(s) of: {src.get('instruction', '')}). The environment has now changed: "
+            f"same robot, same tools, same table and cameras, but a different object and a new task. This new task has {episodes} "
+            f"episode(s), each with its own budget of {max_calls} calls. The scene description below replaces the scene "
+            f"part of your instructions; everything else in them (embodiment, action space, cameras, tool use) still holds. "
+            f"Use what you learned in the previous task where it applies.\n\n{scene}\n")
 
 
 def codex_tools(prior):
@@ -250,6 +272,9 @@ def codex_tools(prior):
     configured through os.environ)."""
     from dexicl import mcp_server as S
     tool_fns = {"move_to": S.move_to, "done": S.done, "give_up": S.give_up}
+    if A.GRASP_TOOL:
+        tool_fns["grasp"] = S.grasp
+        tool_fns["release"] = S.release
     if prior and P.EXPERIENCE_TOOLS == "video":
         tool_fns["retrieve_past_experience"] = S.retrieve_past_experience
         if P.REFLECT:
@@ -357,6 +382,8 @@ if __name__ == "__main__":
     ap.add_argument("--prior-authkey", default="vitra-prior")
     ap.add_argument("--backend", default="claude", choices=("claude", "codex"), help="claude: `claude -p`; codex: `codex exec` (OpenAI models)")
     ap.add_argument("--episodes", type=int, default=1, help="episodes per trial in one conversation (seeds seed, seed+2, ...)")
+    ap.add_argument("--continue-from", default=None, help="finished Codex trial dir whose conversation this trial continues (task transfer; --task sets the new task)")
+    ap.add_argument("--task", default=None, help="--continue-from: task of the new trial (default: the source trial's task)")
     ap.add_argument("--resume", default=None, help="trial dir of a finished Codex trial to continue in its saved conversation")
     ap.add_argument("--more", type=int, default=5, help="--resume: number of additional episodes")
     a, _ = ap.parse_known_args(["--out", "_", "--seed", "0"] + sys.argv[1:]) if "--resume" in sys.argv else (ap.parse_args(), None)
@@ -369,6 +396,14 @@ if __name__ == "__main__":
         s = resume_trial(a.resume, a.more, prior_port=a.prior_port, prior_authkey=a.prior_authkey)
         print(json.dumps({k_: s.get(k_) for k_ in ("seed", "side", "success", "n_tool_calls", "episodes")}, indent=1))
         sys.exit(0)
+    if a.continue_from and os.environ.get("DEXICL_RESUMING") != "1":   # same tool settings as the source conversation
+        env_ = json.loads((Path(a.continue_from) / "mcp.json").read_text())["mcpServers"]["sim"]["env"]
+        keep = ("DEXICL_FINGER_SPACE", "DEXICL_PRIOR_PROMPT", "DEXICL_HAND_CAM", "DEXICL_EXPERIENCE_TOOLS", "DEXICL_EXPERIENCE_K",
+                "DEXICL_EXPERIENCE_VIEW", "DEXICL_POSE_WORDS", "DEXICL_REFLECT", "DEXICL_STOP_ON_SUCCESS")
+        os.environ.update({k_: v for k_, v in env_.items() if k_ in keep})
+        os.environ["DEXICL_TASK"] = a.task or env_["DEXICL_TASK"]
+        os.environ["DEXICL_RESUMING"] = "1"
+        os.execv(sys.executable, [sys.executable, "-m", "dexicl.run_trial", *sys.argv[1:]])
     s = run_trial(a.out, a.seed, a.side, a.k, a.model, a.demo_dir, a.max_calls, a.effort, not a.partial, dry_run=a.dry_run,
-                  prior_port=a.prior_port, prior_authkey=a.prior_authkey, backend=a.backend, episodes=a.episodes)
+                  prior_port=a.prior_port, prior_authkey=a.prior_authkey, backend=a.backend, episodes=a.episodes, continue_from=a.continue_from)
     print(json.dumps({k_: v for k_, v in s.items() if k_ in ("seed", "side", "k", "success", "n_tool_calls", "usage", "wall_s", "returncode")}, indent=1))

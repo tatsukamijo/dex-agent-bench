@@ -36,6 +36,12 @@ EEF_BOUNDS_BY_TASK["ipad"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and 
 EEF_BOUNDS_BY_TASK["assembly"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.assembly_env)
 EEF_BOUNDS_BY_TASK["bottle"] = EEF_BOUNDS_BY_TASK["microwave"]   # same scene and task frame (dexicl.bottle_env)
 EEF_BOUNDS_BY_TASK["door"] = EEF_BOUNDS_BY_TASK["cabinet"] = EEF_BOUNDS_BY_TASK["microwave"]   # dexicl.door_env
+# DexSuite tasks (dexicl.dexsuite_env, DEXICL_TASK=ds_<task>): one floating right Sharpa hand in DexSuite's world frame.
+EEF_BOUNDS_BY_TASK.update({t: {"x": (-0.20, 1.10), "y": (-0.80, 0.90), "z": (-0.05, 0.90),
+                               "yaw": (-math.pi, math.pi), "pitch": (-1.6, 1.6), "roll": (-math.pi, math.pi)}
+                           for t in ("ds_open_safe", "ds_make_coffee")})
+if TASK.startswith("ds_"):
+    SIDES = ("right",)
 EEF_BOUNDS = EEF_BOUNDS_BY_TASK[TASK]
 # Finger action space seen by the agent: "joints" (22 joint angles per hand, the controller space) or "tips" (5 fingertip
 # positions per hand in the hand's wrist frame, metres; converted to joint targets by DexPilot in the MCP server).
@@ -54,11 +60,11 @@ def eef_dim_names(side):
 def hand_dim_names(side):
     return [f"{side}_{j}" for j in HAND_JOINTS]
 
-# Canonical 56-dim order: left eef(6), left hand(22), right eef(6), right hand(22)
-DIM_NAMES = tuple(eef_dim_names("left") + hand_dim_names("left") + eef_dim_names("right") + hand_dim_names("right"))
+# Canonical order per side in SIDES: eef(6), hand(22). Two hands: 56 dims (left first); DexSuite tasks: right only, 28.
+DIM_NAMES = tuple(n for s in SIDES for n in eef_dim_names(s) + hand_dim_names(s))
 DIM_INDEX = {n: i for i, n in enumerate(DIM_NAMES)}
 N_DIMS = len(DIM_NAMES)
-assert N_DIMS == 56
+assert N_DIMS == 28 * len(SIDES)
 
 def dim_bounds(name):
     side, rest = name.split("_", 1)
@@ -73,7 +79,10 @@ BOUNDS_HI = np.array([dim_bounds(n)[1] for n in DIM_NAMES])
 def tip_dim_names(side):
     return [f"{side}_{d}" for d in TIP_DIMS]
 
-ACTION_DIM_NAMES = DIM_NAMES if FINGER_SPACE == "joints" else tuple(eef_dim_names("left") + tip_dim_names("left") + eef_dim_names("right") + tip_dim_names("right"))
+# DEXICL_GRASP_TOOL=1: move_to commands only the hand poses (6 per arm); fingers are set with the grasp tool (dexicl.grasps).
+GRASP_TOOL = os.environ.get("DEXICL_GRASP_TOOL", "0") == "1"
+assert not (GRASP_TOOL and FINGER_SPACE != "joints"), "DEXICL_GRASP_TOOL=1 requires DEXICL_FINGER_SPACE=joints"
+ACTION_DIM_NAMES = tuple(n for s in SIDES for n in eef_dim_names(s)) if GRASP_TOOL else DIM_NAMES if FINGER_SPACE == "joints" else tuple(eef_dim_names("left") + tip_dim_names("left") + eef_dim_names("right") + tip_dim_names("right"))
 ACTION_DIM_INDEX = {n: i for i, n in enumerate(ACTION_DIM_NAMES)}
 
 def action_dim_bounds(name):
@@ -100,7 +109,7 @@ def dict_to_vec(d, default=None):
 
 def split_vec(vec):
     """-> {side: (eef[6], hand[22])}"""
-    return {"left": (vec[0:6], vec[6:28]), "right": (vec[28:34], vec[34:56])}
+    return {s: (vec[28 * i:28 * i + 6], vec[28 * i + 6:28 * i + 28]) for i, s in enumerate(SIDES)}
 
 # Named finger postures (22 values in HAND_JOINTS order) used by the scripted expert.
 HAND_OPEN = np.zeros(22)

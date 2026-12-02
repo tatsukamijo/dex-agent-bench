@@ -23,7 +23,7 @@ def system_prompt(max_calls=MAX_LLM_CALLS, n_demos=0, prior=False, episodes=1):
                  "the approach geometry and the finger joint values.")
     demo_line += PRIOR_NOTE if prior else ""
     return (
-        "You are controlling a simulated robot embodiment named 'sharpa_bimanual' through tool calls. "
+        f"You are controlling a simulated robot embodiment named '{'sharpa_floating_right' if TASK.startswith('ds_') else 'sharpa_bimanual'}' through tool calls. "
         "Each observation message gives you the current proprioceptive state and camera images. "
         "Work toward the user's goal in small, deliberate motions; re-check the observation after every motion. "
         "Every move tool call must include a `note`: in one or two sentences, say what you observe in the current observation "
@@ -270,6 +270,65 @@ EMBODIMENT_NOTES_CABINET = _RIG_HEAD + (
     "catch, and which hands touch the bar handle and the door.\n") + _RIG_TAIL
 
 
+# DexSuite tasks (dexicl.dexsuite_env): one floating right Sharpa Wave hand, same pose convention as the rig.
+_DS_HEAD = f"""One 22-DoF Sharpa Wave five-fingered RIGHT hand on a floating wrist (no arm): the wrist is moved directly to any
+pose, so there is no reach limit or arm to collide with. All names are prefixed right_. The hand is controlled by a
+pose target for its grasp point and by finger joint-position targets.
+World frame: +x forward over the table (away from where a robot would stand), +y left, +z up; the table top is at z = 0
+and the hand starts above the table at about x = 0.4, y = 0, z = 0.52 (grasp point a little lower).
+- right_x, right_y, right_z: grasp-point position in meters in the world frame. The grasp point is the centre of the
+  hand's grip: in front of the palm, 5 cm from the palm surface, 6 cm along the fingers from the wrist (an object
+  enclosed by the fingers and thumb has its centre there).
+- right_yaw: hand rotation in radians about vertical, relative to the episode's start orientation; 0 keeps the start
+  orientation and positive turns counterclockwise seen from above.
+- right_pitch, right_roll: hand tilt in radians relative to the start orientation. Rotations are applied in the order
+  yaw, pitch, roll to the start orientation. pitch +1.57 = fingers point straight down with the palm facing back (-x);
+  roll turns the hand about its own finger axis: roll +1.57 = palm faces RIGHT (-y), roll -1.57 = palm faces LEFT (+y),
+  thumb up in both. state[hand_pose] reports where the palm actually faces.
+- At the start orientation the palm faces DOWN, the fingers point forward (+x) and the thumb points left (+y).
+  Flexing the fingers curls them toward the palm.
+- Finger joints (22, radians): right_<joint> with <joint> in
+  {', '.join(A.HAND_JOINTS)}.
+  FE = flexion (positive curls the finger toward the palm), AA = abduction/adduction (sideways spread),
+  PIP/DIP/IP = middle/distal knuckle flexion, pinky_CMC = palm cupping. 0 is a fully open flat hand.
+  Joint ranges (rad): thumb_CMC_FE [-0.17, 1.92], thumb_CMC_AA [-0.35, 0.35], thumb_MCP_FE [-0.52, 1.40],
+  thumb_MCP_AA [-0.35, 0.35], thumb_IP [0, 1.75]; index/middle/ring/pinky MCP_FE [-0.17, 1.57],
+  MCP_AA [-0.35, 0.35], PIP [0, 1.75], DIP [0, 1.40]; pinky_CMC [0, 0.26].
+Proportions: palm about 10 cm long and 8 cm wide, fingers 10 cm long, thumb 12 cm.
+"""
+_DS_TAIL = """Targets are interpolated over several 0.1 s control steps (about 0.4 m/s) and the approver limits each call to
+0.25 m of travel and 1.0 rad of rotation per angle, so prefer modest steps and re-check the observation after each motion.
+The wrist is stiff but not rigid: pushing hard against fixed objects leaves the hand short of its commanded pose
+(state[hand_pose] then says NOT reached).
+Cameras: each observation carries one image that tiles three 224x224 views side by side, labelled 'front' | 'overhead' |
+'wrist'. 'front' is a fixed camera beyond the far end of the table (x = 1.3 m, 0.5 m up) looking back toward the hand's
+start, so the hand appears small near the top centre and image left = world -y (the hand's right), image right = +y.
+'overhead' looks straight down from 1.35 m above x = 0.4: image up = +x (forward), image left = +y. 'wrist' is mounted
+on the back of the hand looking along the fingers: the fingertips appear at the top edge of its image.
+
+State layout: ``state[eef_state]`` gives the measured grasp-point pose (the same 6 quantities you command);
+``state[right_hand_joint_pos]`` lists the 22 measured finger joint angles in exactly the joint order given above;
+``state[right_finger_torque_Nm]`` lists the 22 finger joint torques in the same order (they rise when a finger presses
+on something)."""
+EMBODIMENT_NOTES_DS_SAFE = _DS_HEAD + """Scene: a small metal safe stands on the table to the LEFT of the hand's start, around x = 0.58, y = 0.60 (each
+episode moves it up to 3 cm and turns it up to 10 deg). Its door faces right (toward -y, toward the hand's start). On
+the door is a handle that turns about the axis through the door (like a wheel or lever) and a dial. The door is bolted
+until the handle has been turned a quarter turn (90 deg, either direction); once unlocked the bolt stays released. The
+door is hinged on one vertical edge and swings outward.
+Success requires: the handle has unlocked the door AND the door is opened at least 45 deg.
+The observation text includes a state[safe] line with the handle's turn, whether the door is unlocked, the door's
+opening angle and the handle's position.
+""" + _DS_TAIL
+EMBODIMENT_NOTES_DS_COFFEE = _DS_HEAD + """Scene: a coffee machine and a mug stand on the table in front of the hand (positions vary per episode). The
+machine has a tray under its spout where a mug goes.
+Success requires: the mug's centre is within 6 cm of the tray spot (in 3D, so it must stand on the tray, not hover) AND
+the mug is turned more than 63 deg (1.1 rad) about vertical from the tray's reference direction (this is how the task
+scores the mug's orientation on the tray; the state line reports the current turn).
+The observation text includes a state[coffee] line with the mug's position, the tray spot, the distance between them
+and the mug's turn.
+""" + _DS_TAIL
+
+
 def move_to_description(require_all=True):
     names = A.ACTION_DIM_NAMES
     bounds = ", ".join(f"{n}: [{A.action_dim_bounds(n)[0]:.3g}, {A.action_dim_bounds(n)[1]:.3g}]" for n in names)
@@ -282,7 +341,14 @@ def move_to_description(require_all=True):
     else:
         what = "6 end-effector values + 22 finger joint values per arm"
         head = "Command absolute targets for the end-effector poses and finger joints of both arms/hands. "
-    req = (f"`targets` MUST contain ALL {len(names)} dimension names with a numeric value each (the full bimanual action: {what}); "
+    if A.GRASP_TOOL:
+        what = "6 end-effector values per arm"
+        head = ("Command absolute targets for the end-effector poses of both arms. The fingers keep their current commanded "
+                "posture; set them with the grasp tool. ")
+    if len(A.SIDES) == 1 and not A.GRASP_TOOL:
+        what = "6 hand-pose values + 22 finger joint values"
+        head = "Command absolute targets for the hand pose and the finger joints of the one hand. "
+    req = (f"`targets` MUST contain ALL {len(names)} dimension names with a numeric value each (the full {'bimanual ' if len(A.SIDES) == 2 else ''}action: {what}); "
            "a call with missing dimensions is rejected without executing any motion and still consumes one LLM call." if require_all else
            "Dimensions omitted from `targets` hold their current commanded value.")
     return (head + req +
@@ -340,11 +406,39 @@ if A.POSE_WORDS:
         globals()[_n] = globals()[_n].replace(_ROLL_OLD, _ROLL_NEW).replace(_STATE_OLD, _STATE_NEW)
 
 
+GRASP_TOOL_NOTES = """
+Grasp tool (finger control in this configuration): move_to sets only the hand poses. The fingers are set with
+grasp(side, grasp_id, overrides, note), which drives one hand's 22 finger joints to a grasp template from the GRASP
+taxonomy (Feix et al. 2016; the figure in the first user message shows the human grasps) realised on this hand. `overrides`
+optionally replaces individual joint angles of the template (joint names as in the finger joint list above, without the
+side prefix; radians, in that hand's own convention). The fingers move to the posture at the normal finger speed and the
+arm holds its pose. Each template lists the fingers that make contact and target fingertip forces: the observation after a
+grasp call reports the measured fingertip forces next to these targets; the report also names the body each finger touches
+(e.g. the object versus the table), so force on the table or a pushed object is not mistaken for grip. If the grip is too
+weak, close the contact fingers further with overrides and call grasp again. release(side, note) opens that hand fully. Template angles are for the RIGHT hand; for the left hand the abduction joints
+(the *_AA joints) are applied with the opposite sign automatically.
+Grasp templates (grasp_id, name, class, opposition, virtual fingers, thumb, typical objects, contact fingers with target forces,
+template joint angles):
+"""
+
+
 def embodiment_notes():
-    """The embodiment notes of the current task (DEXICL_TASK)."""
-    return {"microwave": EMBODIMENT_NOTES_MICROWAVE, "pick": EMBODIMENT_NOTES_PICK, "ipad": EMBODIMENT_NOTES_IPAD,
-            "assembly": EMBODIMENT_NOTES_ASSEMBLY, "bottle": EMBODIMENT_NOTES_BOTTLE,
-            "door": EMBODIMENT_NOTES_DOOR, "cabinet": EMBODIMENT_NOTES_CABINET}.get(TASK, EMBODIMENT_NOTES)
+    """The embodiment notes of the current task (DEXICL_TASK).
+    DEXICL_SCENE_NOTES=0 drops the task-specific "Scene: ... Success requires: ..." paragraph (generalization test: the agent
+    gets only the embodiment, the controller and the cameras, and learns the scene from the instruction and the images)."""
+    notes = {"microwave": EMBODIMENT_NOTES_MICROWAVE, "pick": EMBODIMENT_NOTES_PICK, "ipad": EMBODIMENT_NOTES_IPAD,
+             "assembly": EMBODIMENT_NOTES_ASSEMBLY, "bottle": EMBODIMENT_NOTES_BOTTLE,
+             "door": EMBODIMENT_NOTES_DOOR, "cabinet": EMBODIMENT_NOTES_CABINET,
+             "ds_open_safe": EMBODIMENT_NOTES_DS_SAFE, "ds_make_coffee": EMBODIMENT_NOTES_DS_COFFEE}.get(TASK, EMBODIMENT_NOTES)
+    if A.GRASP_TOOL:
+        from dexicl import grasps as _GR
+        notes = notes.replace("the hands by finger joint-position targets.", "the hands by grasp templates (grasp tool, below).")
+        notes += GRASP_TOOL_NOTES + _GR.table_text()
+    if os.environ.get("DEXICL_SCENE_NOTES", "1") == "0":
+        import re
+        notes, n = re.subn(r"\nScene: .*?(?=\nAn inverse-kinematics layer)", "", notes, count=1, flags=re.S)
+        assert n == 1, "DEXICL_SCENE_NOTES=0: scene paragraph not found"
+    return notes
 
 
 TOOL_NOTE_DESCRIPTION = ("One or two plain sentences for the human operator watching the robot: describe the scene as it "

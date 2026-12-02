@@ -124,6 +124,7 @@ def run_codex_trial(out, prompt_text, image_paths, sys_prompt, model, effort, to
                                        "capabilities": {"experimentalApi": True}})   # dynamicTools is an experimental API
             break
         except EOFError:
+            time.sleep(2)                                    # let the dying app-server flush its stderr before reading it
             srv.close()
             errf = (out / log_name).with_suffix(".stderr.txt")
             err = errf.read_text() if errf.exists() else ""
