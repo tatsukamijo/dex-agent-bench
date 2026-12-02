@@ -1,23 +1,25 @@
-"""Robot client: the only way to observe and command the robot from the agent workspace. Low level, like a real
-position-controlled robot: raw joint state and sensors, cameras, joint position targets over a duration you choose.
+"""Robot client: the only way to observe and command the robot from the workspace. See README.md next to this file.
 
     from robot import Robot
     r = Robot()
-    spec = r.spec()                   # task, instruction, joint names and limits, control tick, cameras, budgets
-    obs = r.observe()                 # free: state dict + text, images as numpy arrays; obs.save("step1") writes PNGs
-    r.command({"right_arm": q7, "right_hand": q22}, duration=0.5, note="...")   # joint targets, any subset, ramped over 0.5 s
-    r.ik("right", pos=[0.7, 0.0, 0.15], rpy=[0, 0, 0])    # optional helper: arm joints for a grasp-site pose
-    r.fk("right", q7); r.tips_to_joints("right", tips5x3); r.joints_to_tips("right", q22)   # optional helpers
-    r.note("what I see / plan")       # free: a note for the human watching the replay
-    r.done(summary, hindsight) / r.give_up(reason, hindsight)   # ends the episode; the next one starts automatically
+    spec = r.spec()                   # task, instruction, joints and limits, camera calibration, budgets, phase
+    obs = r.observe(depth=True)       # free: state, images (numpy), depth (metres); obs.save("step1") writes PNGs
+    r.command({"right_arm": q7, "right_hand": q22}, duration=0.5, note="...")        # joint targets over 0.5 s
+    r.move_cartesian("right", pos=[0.7, 0.0, 0.15], rpy=[0, 0, 0], duration=2.0)     # straight line of the grasp site
+    r.ik("right", pos, rpy); r.fk("right", q7); r.tips_to_joints("right", tips5x3); r.joints_to_tips("right", q22)
+    r.reset(); r.score(); r.start_test()          # practice phase only
+    r.done(summary, hindsight) / r.give_up(reason, hindsight)
 
-Units: joint angles rad, positions m, sim time s. Each episode has a simulated-time budget (see spec()['sim_time_per_episode']).
+Units: joint angles rad, positions m, forces N, simulated time s.
 """
 import io, os
 from multiprocessing.connection import Client
 
 import numpy as np
 from PIL import Image
+
+_BUDGET_KEYS = ("phase", "episode", "ended", "waiting", "sim_time_used", "sim_time_left", "practice_sim_time", "practice_sim_time_used",
+                "sim_time_per_episode", "test_episode", "n_test_episodes", "queries_used", "queries_per_episode")
 
 
 class Observation:
@@ -27,9 +29,16 @@ class Observation:
         self.step = r.get("step")
         self.instruction = r.get("instruction")
         self.report = r.get("report", "")
+        self.message = r.get("message", "")              # what the server said at an episode boundary (scores, what starts next)
+        self.stopped = r.get("stopped")                  # why a guarded motion stopped early (None: it did not)
+        self.completed = r.get("completed")
+        self.feedback = r.get("feedback") or {}          # practice scoring / what the end of an episode reported
+        self.episode_over = bool(r.get("episode_over"))
         self.images = {c: np.array(Image.open(io.BytesIO(b)).convert("RGB")) for c, b in (r.get("images") or {}).items()}
         self.composite = np.array(Image.open(io.BytesIO(r["composite"])).convert("RGB")) if r.get("composite") else None
-        self.budget = {k: r[k] for k in ("episode", "n_episodes", "sim_time_used", "sim_time_per_episode", "queries_used", "queries_per_episode", "ended") if k in r}
+        h, w = r.get("depth_shape") or (0, 0)
+        self.depth = {c: np.frombuffer(b, dtype=np.uint16).reshape(h, w).astype(np.float32) / 1000.0 for c, b in (r.get("depth") or {}).items()}
+        self.budget = {k: r[k] for k in _BUDGET_KEYS if k in r}
         self.ended = bool(r.get("ended"))
 
     def save(self, prefix="obs"):
@@ -63,56 +72,108 @@ class Robot:
     def budget(self):
         return self._call({"op": "budget"})
 
-    def observe(self, images=True):
-        """Current state and cameras. Free: does not use any budget."""
-        return Observation(self._call({"op": "observe", "images": images}))
+    def observe(self, images=True, depth=False):
+        """Current state and cameras. Free. depth=True adds obs.depth[camera]: metres along the camera's optical axis."""
+        return Observation(self._call({"op": "observe", "images": images, "depth": depth}))
 
-    def command(self, targets, duration=0.05, note="", images=False):
-        """Joint position targets, ramped linearly over `duration` seconds (multiples of the 0.05 s control tick).
-        `targets`: any subset of {"left_arm": 7 values, "right_arm": 7, "left_hand": 22, "right_hand": 22} (rad, absolute);
-        joints not listed hold their current target. Joint limits and a velocity clamp apply (see spec()).
-        Returns the observation after the motion (images only if images=True; call observe() for cameras)."""
-        tg = {k: np.asarray(v, dtype=float).reshape(-1).tolist() for k, v in targets.items()}
-        r = self._call({"op": "command", "targets": tg, "duration": float(duration), "note": str(note)})
-        if images or "text" in r:          # an episode boundary returns the next episode's first observation
-            o = Observation(self._call({"op": "observe", "images": images})) if "text" not in r else Observation(r)
+    def _after(self, r, images):
+        if r.get("episode_over"):                        # the motion ended the episode: r carries the message (+ the next observation)
+            o = Observation(r)
         else:
-            o = Observation({**r, **self._call({"op": "observe", "images": False})})
-        o.report = r.get("report", r.get("text", "")); o.budget.update({k: r[k] for k in o.budget if k in r})
+            o = Observation({**r, **self._call({"op": "observe", "images": images})})
+        o.report = r.get("report", "") + ("\n" + r["message"] if r.get("message") else "")
+        o.stopped, o.completed = r.get("stopped"), r.get("completed")
+        o.budget.update({k: r[k] for k in _BUDGET_KEYS if k in r})
         return o
+
+    def command(self, targets, duration=0.05, note="", stop_on=None, images=False):
+        """Joint position targets, ramped linearly over `duration` seconds (multiples of the 0.05 s control tick, at most
+        spec()['max_command_s']). `targets`: any subset of {"left_arm": 7 values, "right_arm": 7, "left_hand": 22,
+        "right_hand": 22} (rad, absolute); joints not listed hold their current target. Joint limits and a velocity clamp
+        apply. `stop_on` makes the motion guarded: it stops at the first control tick where a condition holds, and the
+        targets stay where the motion stopped, e.g. {"fingertip_force": {"right": 2.0}} (any right fingertip >= 2 N),
+        {"fingertip_force": {"right": {"thumb": 1.0, "index": 1.0}}}, {"contact_force": {"right": 5.0}} (all external
+        contact on the right arm and hand, summed). Returns the observation after the motion (obs.report, obs.stopped,
+        obs.completed); cameras only if images=True."""
+        tg = {k: np.asarray(v, dtype=float).reshape(-1).tolist() for k, v in targets.items()}
+        return self._after(self._call({"op": "command", "targets": tg, "duration": float(duration), "note": str(note), "stop_on": stop_on}), images)
+
+    def move_cartesian(self, side, pos, rpy=(0.0, 0.0, 0.0), duration=1.0, hand=None, note="", stop_on=None, images=False):
+        """Move one hand's grasp site along a straight line to task-frame `pos` (m) with yaw/pitch/roll `rpy` (rad), the
+        rotation interpolated, in `duration` seconds; `hand` (22 values) is ramped along the way if given. The arm follows
+        the inverse kinematics continuously from where it is, so it cannot jump to another arm configuration; if a point of
+        the line is not reachable the motion stops there (obs.stopped says so). `stop_on` as in command()."""
+        req = {"op": "move_cartesian", "side": side, "pos": [float(x) for x in pos], "rpy": [float(x) for x in rpy], "duration": float(duration),
+               "note": str(note), "stop_on": stop_on}
+        if hand is not None:
+            req["hand"] = np.asarray(hand, dtype=float).reshape(-1).tolist()
+        return self._after(self._call(req), images)
 
     def note(self, text):
         """Free: record a note for the human watching the replay."""
         return self._call({"op": "note", "text": str(text)})
 
-    def ik(self, side, pos, rpy=(0.0, 0.0, 0.0), q0=None):
-        """Helper: 7 arm joint angles placing the grasp site at task-frame `pos` (m) with yaw/pitch/roll `rpy` (rad, relative
-        to the start orientation), damped least squares from the current configuration (or `q0`). Always returns; check
-        'position_error_m' and 'orientation_error_rad' (unreachable poses give the nearest reachable solution)."""
-        req = {"op": "ik", "side": side, "pos": [float(x) for x in pos], "rpy": [float(x) for x in rpy]}
+    def ik(self, side, pos, rpy=(0.0, 0.0, 0.0), q0=None, seeds="auto"):
+        """7 arm joint angles placing the grasp site at task-frame `pos` (m) with yaw/pitch/roll `rpy` (rad). Solved from
+        the current configuration (or `q0`); if that fails, from the home posture and a few variations of it
+        (seeds="auto"; seeds=None keeps to the first start). Returns {'arm_q', 'position_error_m', 'orientation_error_rad',
+        'reachable', 'limit_margin_rad' (distance of the closest joint to its limit), 'joint_travel_rad' (largest joint
+        change from the current configuration: a large value means a different arm configuration)}."""
+        req = {"op": "ik", "side": side, "pos": [float(x) for x in pos], "rpy": [float(x) for x in rpy], "seeds": seeds}
         if q0 is not None:
             req["q0"] = [float(x) for x in q0]
         return self._call(req)
 
-    def fk(self, side, arm_q):
-        """Helper: grasp-site pose [x, y, z, yaw, pitch, roll] for 7 arm joint angles."""
-        return self._call({"op": "fk", "side": side, "arm_q": [float(x) for x in arm_q]})["grasp_site"]
+    def fk(self, side, arm_q, matrix=False):
+        """Grasp-site pose [x, y, z, yaw, pitch, roll] for 7 arm joint angles; matrix=True returns (pose, 3x3 hand rotation)."""
+        r = self._call({"op": "fk", "side": side, "arm_q": [float(x) for x in arm_q]})
+        return (r["grasp_site"], np.asarray(r["hand_R"])) if matrix else r["grasp_site"]
 
     def tips_to_joints(self, side, tips):
-        """Helper: 22 finger joint angles whose fingertips best match `tips` (5 x 3, wrist frame, m; thumb, index, middle,
-        ring, pinky). Returns {'hand_q', 'fingertips_m' (achieved)}."""
+        """22 finger joint angles whose fingertips best match `tips` (5 x 3, hand frame, m; thumb, index, middle, ring,
+        pinky). Returns {'hand_q', 'fingertips_m' (achieved)}."""
         return self._call({"op": "tips_to_joints", "side": side, "tips": np.asarray(tips, dtype=float).reshape(5, 3).tolist()})
 
     def joints_to_tips(self, side, hand_q):
-        """Helper: fingertip positions (5 x 3) for 22 finger joint angles."""
+        """Fingertip positions (5 x 3, hand frame) for 22 finger joint angles."""
         return np.asarray(self._call({"op": "joints_to_tips", "side": side, "hand_q": [float(x) for x in hand_q]})["fingertips_m"])
 
-    def done(self, summary, hindsight):
-        """Declare the episode finished: it is scored, and the next episode's first observation is returned."""
+    # ---- practice phase ----
+    def reset(self, same=False):
+        """Practice only: put the scene back (a new practice layout, or the same one with same=True) and the arms home.
+        Returns the first observation of the new attempt; obs.feedback scores the attempt that just ended."""
+        return Observation(self._call({"op": "reset", "same": bool(same)}))
+
+    def score(self):
+        """Practice only: how the task's scorer judges the scene right now (a dict; 'success' is the verdict)."""
+        return self._call({"op": "score"})["feedback"]
+
+    def start_test(self):
+        """End the practice phase for good."""
+        return Observation(self._call({"op": "start_test"}))
+
+    # ---- episode end ----
+    def done(self, summary="", hindsight=""):
+        """Declare the attempt finished. The scorer judges the scene as it is; the claim itself counts for nothing."""
         return Observation(self._call({"op": "done", "summary": str(summary), "hindsight": str(hindsight)}))
 
-    def give_up(self, reason, hindsight):
+    def give_up(self, reason="", hindsight=""):
         return Observation(self._call({"op": "give_up", "reason": str(reason), "hindsight": str(hindsight)}))
 
     def close(self):
         self.conn.close()
+
+
+# ---- camera geometry (pure numpy; uses spec()['camera_intrinsics'][cam] and obs.state['camera_poses'][cam]) ----
+def project(points, intr, pose):
+    """Task-frame points (N,3) -> pixel coordinates (N,2) [u right, v down] and depth along the optical axis (N,)."""
+    P = (np.atleast_2d(np.asarray(points, float)) - np.asarray(pose["pos"])) @ np.asarray(pose["R"])
+    z = P[:, 2]
+    return np.stack([intr["fx"] * P[:, 0] / z + intr["cx"], intr["fy"] * P[:, 1] / z + intr["cy"]], axis=1), z
+
+
+def unproject(uv, depth, intr, pose):
+    """Pixels (N,2) with their depth (N,) (metres along the optical axis, as in obs.depth) -> task-frame points (N,3)."""
+    uv = np.atleast_2d(np.asarray(uv, float)); z = np.atleast_1d(np.asarray(depth, float))
+    P = np.stack([(uv[:, 0] - intr["cx"]) / intr["fx"] * z, (uv[:, 1] - intr["cy"]) / intr["fy"] * z, z], axis=1)
+    return P @ np.asarray(pose["R"]).T + np.asarray(pose["pos"])

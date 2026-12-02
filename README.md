@@ -31,6 +31,12 @@ data/demos/           recorded demos (symlink to /kadokawa-share/kamijo/dex_icl_
 runs/                 trial logs (symlink to /kadokawa-share/kamijo/dex_icl_vlm/runs)
 ```
 
+## Coding-agent mode
+
+`python -m dexicl.run_agent_trial` gives an agent a shell and a joint-level robot API (calibrated cameras, depth,
+guarded and straight-line motions) on one scene, zero-shot: it writes and runs what it likes until the task is done.
+See `docs/AGENT.md`.
+
 ## Setup
 
 ```bash

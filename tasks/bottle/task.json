@@ -1,0 +1,7 @@
+{
+  "title": "Unscrew a bottle cap",
+  "instruction": "Unscrew the bottle's blue cap by at least one full turn and leave the bottle standing upright.",
+  "scoring": "Success if the cap has been turned counterclockwise by at least one full turn and the bottle is upright (dexicl/bottle_env.py: BottleEnv.success).",
+  "run_limit": "180 s of simulated robot time (run_agent_trial --sim-time)",
+  "env": "DEXICL_TASK=bottle"
+}

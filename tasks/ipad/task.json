@@ -1,0 +1,7 @@
+{
+  "title": "Unlock a tablet held in the air",
+  "instruction": "Unlock the tablet: lift it off its stand and, while holding it in the air, press 1, 2 and 3 on its screen in that order. A wrong digit locks it for good.",
+  "scoring": "Success if the tablet is unlocked and no wrong digit was pressed; presses only register while the tablet is off its stand (dexicl/ipad_env.py: IpadEnv.success).",
+  "run_limit": "180 s of simulated robot time (run_agent_trial --sim-time)",
+  "env": "DEXICL_TASK=ipad"
+}

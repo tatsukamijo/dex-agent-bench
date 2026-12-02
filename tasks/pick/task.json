@@ -1,0 +1,7 @@
+{
+  "title": "Pick up a can and hold it above the table",
+  "instruction": "Pick up the red can with your {side} hand and hold it at least 10 cm above the table.",
+  "scoring": "Success if, when the episode ends, the can's lowest point is at least 10 cm above the table top and the can is touching the assigned hand (dexicl/pick_env.py: PickEnv.success).",
+  "run_limit": "180 s of simulated robot time (run_agent_trial --sim-time)",
+  "env": "DEXICL_TASK=pick"
+}
