@@ -22,7 +22,7 @@ Switches (all recorded in the trial's config.json by run_agent_trial): DEXICL_FE
 the end of an episode report), DEXICL_AGENT_IMG (camera side in pixels), DEXICL_AGENT_DEPTH=1|0, DEXICL_AGENT_CAMERA_INFO=1|0,
 DEXICL_AGENT_CONTACTS=named|none. The experience database (DEXICL_PRIOR_PORT) is optional and off by default.
 """
-import argparse, io, json, math, os, traceback
+import argparse, io, json, math, os, time, traceback
 from multiprocessing.connection import Listener
 from pathlib import Path
 
@@ -32,9 +32,12 @@ from PIL import Image as PILImage
 os.environ.setdefault("MUJOCO_GL", "egl")
 import mujoco  # noqa: E402
 from dexicl import actions as A  # noqa: E402
+from dexicl import force_control as FC  # noqa: E402
 from dexicl.tasks import make_env, CAMERAS, TASK  # noqa: E402
 
 PROTOCOL_VERSION = 2
+STEPPER = 2      # 2: dexicl.force_control.step_tick, one control tick = CONTROL_DT of physics. 1 (logs without "stepper"): step_targets below,
+                 # which stepped the physics once per arm, so a tick was 2 x CONTROL_DT of physics and "1 s" of motion took 2 s.
 TRIAL_DIR = Path(os.environ.get("DEXICL_TRIAL_DIR", "runs/_adhoc")); TRIAL_DIR.mkdir(parents=True, exist_ok=True)
 SIDE = os.environ.get("DEXICL_SIDE", "right")
 INSTRUCTION = os.environ.get("DEXICL_INSTRUCTION")       # the task file's sentence (tasks/<task>/task.json); default: the environment's own
@@ -67,8 +70,9 @@ PRIVILEGED = ("object_pos", "object_height", "object_init", "steps")            
 
 
 def step_targets(env, start, goal, n, substeps):
-    """Ramp joint position targets linearly from `start` to `goal` over n control ticks of CONTROL_DT (physics substeps each).
-    start/goal: {side: {"arm": (7,), "hand": (22,)}}. Keeps env.step_count (0.1 s steps) and the per-step hooks in sync."""
+    """LEGACY stepper, kept only so that logs written before STEPPER = 2 replay exactly (dexicl.trial_viewer). It runs the
+    physics substeps once per arm, i.e. twice per control tick. Ramp joint position targets linearly from `start` to `goal`
+    over n control ticks. start/goal: {side: {"arm": (7,), "hand": (22,)}}."""
     d = env.data
     for i in range(1, n + 1):
         a = i / n
@@ -147,6 +151,7 @@ class RobotService:
                 b = int(m.body_parentid[b])
         self.home = {s: self.mod.PANDA_HOME.copy() if hasattr(self.mod, "PANDA_HOME") else None for s in A.SIDES}
         self.fp = None
+        self.tracker = FC.Tracker(self.env)              # fingertip force loop; idle until set_fingertip_force
 
     # ---------------- episodes ----------------
     def _next_seed(self):
@@ -170,21 +175,25 @@ class RobotService:
             obs = self.env.reset(seed=seed, side=SIDE)
         if INSTRUCTION:
             self.env.instruction = INSTRUCTION
+        self.tracker.reset()
         self.seed = seed
         self.seeds_used.append(seed); self.phases_used.append(self.phase)
         self.ep_time, self.ep_queries, self.ticks = 0.0, 0, 0
+        self.ep_wall0 = time.time()                                    # wall clock of the episode (thinking included)
         self.targets = {s: {"arm": self.env.data.qpos[self.env.arm_qadr[s]].copy(), "hand": np.zeros(22)} for s in A.SIDES}
         name = "server_obs_0000" if first else f"obs_e{self.episode:02d}_0000"
         (TRIAL_DIR / f"{name}.png").write_bytes(png_bytes(obs["composite"]))
         (TRIAL_DIR / f"{name}.txt").write_text(self.state_text())
 
     def _log(self, entry):
-        entry = {"episode": self.episode, "phase": self.phase, "t": round(self.ep_time, 3), "step": self.env.step_count, **entry}
+        entry = {"episode": self.episode, "phase": self.phase, "t": round(self.ep_time, 3), "wall": round(time.time() - self.ep_wall0, 1),
+                 "ts": round(time.time(), 2),          # epoch seconds: lines up robot motions with the agent's commands (stream_ts.txt)
+                 "step": self.env.step_count, "stepper": STEPPER, **entry}
         self.log.write(json.dumps(entry) + "\n"); self.log.flush()
 
     def _tick(self, a0, a1):
         """One control tick from targets a0 to a1; keeps the env's 0.1 s step clock and hooks going."""
-        step_targets(self.env, a0, a1, 1, self.substeps)
+        FC.step_tick(self.env, a0, a1, self.substeps, self.tracker)
         self.ticks += 1
         if self.ticks % 2 == 0:
             self.env.step_count += 1
@@ -219,6 +228,7 @@ class RobotService:
         except Exception as ex:
             traceback.print_exc(); metrics = {"success": False, "scoring_error": f"{type(ex).__name__}: {ex}"}
         res = {"reason": reason, "episode": self.episode, "phase": self.phase, "seed": self.seed, "side": SIDE, "sim_time": round(self.ep_time, 2),
+               "wall_s": round(time.time() - self.ep_wall0, 1),
                "queries": self.ep_queries, "commands": self.n_cmds, "object_init": getattr(e, "object_init", None), **metrics, **(extra or {})}
         self.ep_results.append(res)
         (TRIAL_DIR / f"result_e{self.episode:02d}.json").write_text(json.dumps(res, indent=1))
@@ -254,6 +264,7 @@ class RobotService:
                    "n_episodes": len(self.ep_results), "episode_seeds": self.seeds_used, "episode_phase": self.phases_used,
                    "episode_success": [bool(r.get("success")) for r in self.ep_results], "episode_calls": [r["commands"] for r in self.ep_results],
                    "episode_reason": [r["reason"] for r in self.ep_results], "practice_sim_time": round(self.practice_used, 2),
+                   "episode_sim_time": [r["sim_time"] for r in self.ep_results], "episode_wall_s": [r["wall_s"] for r in self.ep_results],
                    "test_seeds": [r["seed"] for r in test], "test_success": [bool(r.get("success")) for r in test],
                    "success": bool(test and all(r.get("success") for r in test))}
         (TRIAL_DIR / "result.json").write_text(json.dumps(summary, indent=1))
@@ -377,6 +388,8 @@ class RobotService:
             st[f"{s}_grasp_site"] = e.eef_state(s).round(4).tolist()   # x y z yaw pitch roll of the grasp site, task frame
             p, R = self._site_pose(s)
             st[f"{s}_hand_R"] = R.round(5).tolist()                    # columns: palm normal, thumb-side axis (right hand), finger direction
+            if self.tracker.target[s]:
+                st[f"{s}_force_control"] = self.tracker.status(s)       # per finger with a force target: target, measured (filtered), curl
         if CONTACTS == "named":
             st["contacts"] = self.contacts()
         if CAMERA_INFO:
@@ -469,6 +482,27 @@ class RobotService:
                    "object_pos": self.env.object_pos().round(4).tolist(), "success_now": bool(self.env.success()),
                    "state": {k: v for k, v in self.state().items() if "force" in k or k.endswith("_grasp_site")}, **(extra_log or {})})
         return done_ticks, why
+
+    def set_fingertip_force(self, side, forces):
+        """Force targets (N) for the fingertips of one hand: {finger: newtons}; None, {} or 0 for a finger releases it. The
+        loop then runs during every later motion (and holds) until changed. See dexicl.force_control."""
+        if (err := self._blocked()): return err
+        if side not in A.SIDES:
+            return {"error": "side must be 'left' or 'right'"}
+        forces = forces or {}
+        if not isinstance(forces, dict) or set(forces) - set(FC.FINGERS):
+            return {"error": f"forces must be a dict keyed by {', '.join(FC.FINGERS)}"}
+        try:
+            vals = {f: float(v or 0) for f, v in forces.items()}
+        except (TypeError, ValueError):
+            return {"error": "force targets must be numbers (newtons)"}
+        if any(not math.isfinite(v) or v < 0 for v in vals.values()):
+            return {"error": "force targets must be finite and >= 0"}
+        cur = self.tracker.targets(); cur[side] = vals
+        self.tracker.set_targets(cur)
+        capped = [f for f, v in vals.items() if v > FC.FORCE_MAX]
+        self._log({"force_targets": self.tracker.targets()})
+        return {"force_targets": self.tracker.targets().get(side, {}), "capped_to_N": FC.FORCE_MAX if capped else None, **self.budget()}
 
     def _after_motion(self, out):
         if self._left() <= 0 and not self.ended:
@@ -699,7 +733,8 @@ class RobotService:
               "joint_limits": {f"{s}_{p}": [self.lim[s][p][0].tolist(), self.lim[s][p][1].tolist()] for s in A.SIDES for p in ("arm", "hand")},
               "max_joint_vel": MAX_JOINT_VEL, "max_command_s": MAX_COMMAND_S,
               "arm_torque_limit": list(getattr(self.mod, "FORCE", [])), "arm_home_q": {s: (self.home[s].tolist() if self.home[s] is not None else None) for s in A.SIDES},
-              "grasp_site_in_hand_frame": [0.05, 0.0, 0.06], "image_size": IMG, "depth": DEPTH, "feedback": FEEDBACK,
+              "grasp_site_in_hand_frame": [0.05, 0.0, 0.06], "image_size": IMG,
+              "hand_joint_kp": self.tracker.kp[A.SIDES[-1]].round(3).tolist(), "fingertip_force_max_N": FC.FORCE_MAX, "depth": DEPTH, "feedback": FEEDBACK,
               "experience": bool(PRIOR_PORT), **self.budget()}
         if CAMERA_INFO:
             sp["camera_intrinsics"] = self.camera_intrinsics()
@@ -714,6 +749,7 @@ class RobotService:
         if op == "command": return self.command(req.get("targets", {}), req.get("duration", CONTROL_DT), req.get("note", ""), req.get("stop_on"))
         if op == "move_cartesian":
             return self.move_cartesian(req["side"], req["pos"], req.get("rpy", [0, 0, 0]), req.get("duration", 1.0), req.get("hand"), req.get("note", ""), req.get("stop_on"))
+        if op == "set_fingertip_force": return self.set_fingertip_force(req.get("side"), req.get("forces"))
         if op == "note":
             self._log({"note": req.get("text", "")}); return {"ok": True}
         if op == "ik": return self.ik(req["side"], req["pos"], req.get("rpy", [0, 0, 0]), req.get("q0"), req.get("seeds", "auto"))

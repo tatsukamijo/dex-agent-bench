@@ -27,8 +27,7 @@ EXPERIENCE_DIR = ROOT / "agent_client_experience"
 SIF = Path(os.environ.get("DEXICL_SIF", "/scratch/tk3817/sim/containers/python311.sif"))
 PY = Path(os.environ.get("DEXICL_PY", "/scratch/tk3817/vitra/.pixi/envs/sim/bin/python"))
 CLAUDE_BIN = Path(os.environ.get("DEXICL_CLAUDE_BIN", Path.home() / ".local/bin/claude")).resolve()
-CODEX_BIN_DIR = Path(os.environ.get("DEXICL_CODEX_BIN_DIR", "/projects/work/yang-lab/users/tk3817/.pixi/envs/nodejs/lib/node_modules/@openai/codex/"
-                                    "node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin"))   # static musl `codex` + helpers
+CODEX_BIN_DIR = Path(os.environ.get("DEXICL_CODEX_BIN_DIR", "/scratch/tk3817/sim/rax/tools/codex-0.180.0/bin"))   # static musl `codex` + helpers
 CODEX_DISABLED_FEATURES = ("browser_use", "browser_use_external", "computer_use", "image_generation", "multi_agent", "plugins", "apps",
                            "skill_search", "in_app_local_automation")   # the agent gets the shell and the workspace only
 CLAUDE_TOOLS = "Bash,Read,Write,Edit,Glob,Grep"                          # no web tools, no subagents (the Codex run has them off too)
@@ -36,6 +35,52 @@ APPTAINER = shutil.which("apptainer") or shutil.which("apptainer", path="/share/
 SERVER_SWITCHES = {"DEXICL_FEEDBACK": "full", "DEXICL_AGENT_IMG": "448", "DEXICL_AGENT_DEPTH": "1", "DEXICL_AGENT_CAMERA_INFO": "1",
                    "DEXICL_AGENT_CONTACTS": "named"}                     # what the agent is given; recorded in config.json
 CREDENTIALS = (".claude/.credentials.json", ".codex/auth.json")
+CLAUDE_TOKEN_FILE = Path.home() / ".claude" / "bench_token"                # long-lived token; when present no login file is copied into the run
+CLAUDE_TOKEN_MAP = Path(__file__).resolve().parents[1] / "runs" / "claude_token_by_model.json"             # optional {model: file name in ~/.claude}: another account for that model
+
+SERVE_DIR = Path(__file__).resolve().parents[1] / "runs" / "serve"         # address files written by scripts/serve_model.sbatch
+SERVED_MODELS = {"qwen4-35b-a3b": "high"}                                 # models that never use a Claude login: their effort level (Qwen4 has no medium)
+
+
+def claude_token_file(cmd):
+    try:
+        return Path.home() / ".claude" / json.loads(CLAUDE_TOKEN_MAP.read_text())[cmd[cmd.index("--model") + 1]]
+    except (OSError, KeyError, ValueError, IndexError):
+        return CLAUDE_TOKEN_FILE
+
+
+def local_endpoint(model):
+    """{base_url, key, model, weights, job} of a model we serve ourselves (scripts/serve_model.sbatch), or None."""
+    f = SERVE_DIR / f"{model}.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def endpoint_info(ep):
+    """The served model's entry of /v1/models, or None when the server does not answer."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(ep["base_url"] + "/v1/models", headers={"Authorization": "Bearer " + ep["key"]})
+        return json.load(urllib.request.urlopen(req, timeout=20))["data"][0]
+    except Exception:
+        return None
+
+
+def claude_env(cmd):
+    """Login of a Claude Code session: our own server's address and key for a served model, else the account's token."""
+    model = cmd[cmd.index("--model") + 1] if "--model" in cmd else ""
+    if model in SERVED_MODELS:
+        ep = local_endpoint(model); info = endpoint_info(ep) if ep else None
+        if not info:
+            raise RuntimeError(f"no server is answering for {model}")
+        env = {"ANTHROPIC_BASE_URL": ep["base_url"], "ANTHROPIC_AUTH_TOKEN": ep["key"], "CLAUDE_CODE_SUBAGENT_MODEL": model,
+               "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(info["max_model_len"]), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+               "CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY": "1"}         # results come back in call order: the model's prompt format has no call ids
+        env.update({f"ANTHROPIC_DEFAULT_{k}_MODEL": model for k in ("HAIKU", "SONNET", "OPUS", "FABLE")})
+    elif CLAUDE_TOKEN_FILE.exists():
+        env = {"CLAUDE_CODE_OAUTH_TOKEN": claude_token_file(cmd).read_text().strip()}
+    else:
+        env = {}
+    return {"APPTAINERENV_" + k: v for k, v in env.items()}
 
 
 def summarize_codex_events(events):
@@ -95,7 +140,49 @@ def server_call(port, token, req, timeout=30):
         c.close()
 
 
-def remove_credentials(home):
+AFTER_END_S = 300      # an agent still running this long after its episode was scored is stopped
+
+
+def run_agent(cmd, out, timeout):
+    """Run the agent with its event stream in stream.jsonl and the arrival time of every line (epoch seconds) in
+    stream_ts.txt, so the dashboard can tell which robot motions happened during which of the agent's commands."""
+    import threading
+    with open(out / "stderr.txt", "w") as ferr:
+        env = HOST_ENV()
+        if "claude" in cmd:                                          # through the environment, never the command line
+            env.update(claude_env(cmd))
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=ferr, env=env)
+
+        def pump():
+            with open(out / "stream.jsonl", "wb") as fout, open(out / "stream_ts.txt", "w") as fts:
+                for line in p.stdout:
+                    fout.write(line); fout.flush(); fts.write(f"{time.time():.2f}\n"); fts.flush()
+        th = threading.Thread(target=pump, daemon=True); th.start()
+        try:
+            t0, ended = time.time(), None
+            while True:
+                try:
+                    rc = p.wait(timeout=5); break
+                except subprocess.TimeoutExpired:
+                    now = time.time()
+                    ended = ended or (now if (Path(out) / "result.json").exists() else None)
+                    if now - t0 > timeout or (ended and now - ended > AFTER_END_S):
+                        raise
+        except subprocess.TimeoutExpired:
+            p.kill(); p.wait(); rc = -9
+        th.join(timeout=30)
+    return rc
+
+
+def remove_credentials(home, src=None, dst=None):
+    """Delete the login files from the run folder. If the agent's CLI refreshed its login during the session (a rotated
+    refresh token would leave the user's own file stale), the refreshed file is first put back where it came from."""
+    try:
+        if src and dst and Path(dst).exists() and Path(src).exists() and Path(dst).read_bytes() != Path(src).read_bytes():
+            json.loads(Path(dst).read_text())                      # only a complete file
+            tmp = Path(str(src) + ".tmp"); shutil.copy(dst, tmp); os.chmod(tmp, 0o600); os.replace(tmp, src)
+    except Exception as e:
+        print("login file not copied back:", e, file=sys.stderr)
     for rel in CREDENTIALS:
         try:
             (Path(home) / rel).unlink()
@@ -258,12 +345,14 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
                 *sum((["--disable", f] for f in CODEX_DISABLED_FEATURES), []), "-o", "/workspace/home/last_message.txt", sys_prompt + "\n\n" + AP.KICKOFF]
     else:
         cred_src, cred_dst = Path.home() / ".claude" / ".credentials.json", home / ".claude" / ".credentials.json"
+        if CLAUDE_TOKEN_FILE.exists():
+            cred_src = cred_dst = None
         (home / ".claude.json").write_text(json.dumps({"hasCompletedOnboarding": True, "numStartups": 1, "autoUpdates": False, "theme": "dark"}))
         agent_binds += ["--bind", f"{CLAUDE_BIN}:/usr/local/bin/claude:ro"]
         extra.update({"PATH": "/usr/local/bin:/usr/bin:/bin", "CLAUDE_CONFIG_DIR": "/workspace/home/.claude", "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"})
         argv = ["claude", "-p", AP.KICKOFF, "--output-format", "stream-json", "--verbose", "--model", model, "--effort", effort,
                 "--system-prompt", sys_prompt, "--tools", CLAUDE_TOOLS, "--dangerously-skip-permissions", "--max-turns", str(max_turns),
-                "--no-session-persistence", "--setting-sources", ""]
+                "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"]
     cmd = container_cmd(ws, home, "__PORT__", "__TOKEN__", agent_binds, extra, argv)
     (out / "agent_cmd.json").write_text(json.dumps(cmd, indent=1))      # the token is filled in at launch and not written to disk
     if dry_run:
@@ -273,19 +362,16 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
     try:
         if (out / "server_obs_0000.png").exists():
             shutil.copy(out / "server_obs_0000.png", out / "obs_0000.png"); shutil.copy(out / "server_obs_0000.txt", out / "obs_0000.txt")
-        shutil.copy(cred_src, cred_dst)
+        if cred_src:
+            shutil.copy(cred_src, cred_dst)
         live = [c.replace("__PORT__", str(port)).replace("__TOKEN__", token) for c in cmd]
-        with open(out / "stream.jsonl", "w") as fout, open(out / "stderr.txt", "w") as ferr:
-            try:
-                rc = subprocess.run(live, stdin=subprocess.DEVNULL, stdout=fout, stderr=ferr, timeout=timeout, env=HOST_ENV()).returncode
-            except subprocess.TimeoutExpired:
-                rc = -9
+        rc = run_agent(live, out, timeout)
         try:
             server_call(port, token, {"op": "finalize", "key": key})      # scores what was in progress and writes result.json
         except Exception as e:
             print("finalize failed:", e, file=sys.stderr)
     finally:
-        remove_credentials(home)                                           # before anything else runs, and whatever happened above
+        remove_credentials(home, cred_src, cred_dst)                       # before anything else runs, and whatever happened above
         srv.terminate()
     wall = round(time.time() - t0, 1)
     events = parse_stream(out / "stream.jsonl")
@@ -293,7 +379,7 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
     if backend == "codex" and (home / "last_message.txt").exists():
         texts.append((home / "last_message.txt").read_text())
     steps = [json.loads(l) for l in open(out / "steps.jsonl")] if (out / "steps.jsonl").exists() else []
-    cmd_kinds = ["retrieve" if "retrieve" in s else "inspect" if "inspect" in s else "note" if "note" in s and "cmd" not in s
+    cmd_kinds = ["retrieve" if "retrieve" in s else "inspect" if "inspect" in s else "force_targets" if "force_targets" in s else "note" if "note" in s and "cmd" not in s
                  else "episode_end" if "episode_end" in s else "command" for s in steps]
     sim_result = json.loads((out / "result.json").read_text()) if (out / "result.json").exists() else None
     code_files = sorted(str(p.relative_to(ws)) for p in ws.rglob("*.py") if not ({"home", "client", "client_experience", "robot_model"} & set(p.relative_to(ws).parts)))
@@ -311,6 +397,7 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
                "episode_results": [json.loads(f.read_text()) for f in sorted(out.glob("result_e*.json"))], "sim": sim_result,
                "practice": {"sim_time_used": (sim_result or {}).get("practice_sim_time"), "resets": (sim_result or {}).get("episode_phase", []).count("practice")},
                "test_success": (sim_result or {}).get("test_success", []), "policy_eval": policy_eval,
+               "episode_wall_s": (sim_result or {}).get("episode_wall_s", []), "episode_sim_time": (sim_result or {}).get("episode_sim_time", []),
                "success": (bool(policy_eval and policy_eval["success"] and all(policy_eval["success"])) if mode == "policy"
                            else bool(sim_result and sim_result.get("test_success") and all(sim_result["test_success"])))}
     (out / "trial.json").write_text(json.dumps(summary, indent=1))
@@ -340,5 +427,5 @@ if __name__ == "__main__":
     eps = a.episodes if a.episodes is not None else (1 if a.mode == "zero-shot" else 0)
     s = run(a.out, a.seed, a.side, a.model, a.practice_time, eps, a.sim_time, a.eval_seeds, a.eval_wall, a.queries, a.prior_port, a.prior_authkey,
             a.timeout, a.effort, a.max_turns, a.dry_run, a.backend, a.workspace_from, a.skip_eval, a.mode)
-    print(json.dumps({k: v for k, v in s.items() if k in ("task", "side", "seed", "success", "policy_eval", "test_success", "practice", "n_tool_calls", "robot_commands", "usage",
+    print(json.dumps({k: v for k, v in s.items() if k in ("task", "side", "seed", "success", "episode_wall_s", "episode_sim_time", "policy_eval", "test_success", "practice", "n_tool_calls", "robot_commands", "usage",
                                                            "wall_s", "returncode", "code_files")}, indent=1))

@@ -66,12 +66,27 @@ Protocol 1 gave none of the first four: its agent fitted the fixed camera by han
 * The agent's and Codex's login files are copied into the container's home at launch and deleted when the session
   ends, before the policy is evaluated. The agent can still read them while it runs.
 
+## Fingertip force control and stepping (2026-12-02)
+
+* `set_fingertip_force(side, {finger: newtons})`: a force loop per fingertip after CARD (arXiv:2610.36539, Sec. 3.4): an
+  integral admittance on the fingertip pad's normal-force error closes the finger along its flexion joints on top of the
+  commanded joint targets, plus a Jacobian-transpose feedforward torque while in contact. 100 Hz, inside every later
+  motion. `dexicl/force_control.py` documents the law and where the gains differ from the paper (this hand's joint gains
+  are 3-13 N·m/rad). `tools/agent_force_check.py`: 3 N and 6 N targets are held to about 0.2 N on the can, and a
+  force-controlled grip holds it through a 20 cm lift.
+* Stepping fix (`"stepper": 2` in every log entry): the old loop stepped the physics once per arm, so one control tick
+  was 0.1 s of physics, not 0.05 s. Every "1 s" of motion took 2 s, the simulated-time budget bought twice its nominal
+  time, joint speed limits were half their stated values, and the videos played at double speed. Runs before this
+  (all of protocol 1 and the first four zero-shot runs of 2026-12-02) have entries without `stepper` and replay with
+  the old loop. Results across the change are not directly comparable: 180 s is now 180 s.
+
 ## Checks (no agent, one process; fine on a login node)
 
 ```bash
 export DEXICL_TASK=pick MUJOCO_GL=egl VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$PWD
 python tools/agent_harness_check.py /scratch/$USER/claude_tmp/agent_check   # calibration vs ground truth, guarded moves, phases, error survival, exact replay
 python tools/agent_eval_check.py /scratch/$USER/claude_tmp/agent_eval       # the reference solution through the policy-mode evaluation path
+python tools/agent_force_check.py /scratch/$USER/claude_tmp/agent_force     # fingertip force control: tracking, a force-held lift, exact replay
 python -m dexicl.run_agent_trial --out /scratch/$USER/claude_tmp/agent_dry --dry-run   # prompt, config and agent command
 ```
 `dexicl/ref_policies/pick.py` is a reference solution of the pick task that uses only the agent's API (depth

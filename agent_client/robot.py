@@ -109,6 +109,15 @@ class Robot:
             req["hand"] = np.asarray(hand, dtype=float).reshape(-1).tolist()
         return self._after(self._call(req), images)
 
+    def set_fingertip_force(self, side, forces=None):
+        """Force control of the fingertips of one hand. `forces`: {finger: newtons} for any of thumb, index, middle, ring,
+        pinky (at most spec()['fingertip_force_max_N'] each); None or {} switches it off for that hand, and a finger left
+        out or set to 0 is released. A finger with a force target closes further, on top of its commanded joint
+        targets, until its fingertip pad reads the target force, and keeps tracking it during every later motion (use
+        command({}, duration) to let time pass). Uses no simulated time itself. obs.state['<side>_force_control'] shows
+        target, measured force and curl (0..1, how much of the extra closing range is used) per finger."""
+        return self._call({"op": "set_fingertip_force", "side": side, "forces": forces})
+
     def note(self, text):
         """Free: record a note for the human watching the replay."""
         return self._call({"op": "note", "text": str(text)})

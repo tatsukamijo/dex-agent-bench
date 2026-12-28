@@ -110,20 +110,23 @@ far = call(op="ik", side="right", pos=[0.45, 0.25, 0.45], rpy=[1.2, 0.3, 0.0], q
 # 4. exact replay of the step log (the viewer's procedure) for the first practice episode
 q_live = d.qpos.copy()
 entries = [json.loads(l) for l in open(out / "steps.jsonl")]
+from dexicl import force_control as FC
 env2 = RS.make_env(render=False); env2.reset(seed=201, side="right")
+trk2 = FC.Tracker(env2)
 tg = {s: {"arm": env2.data.qpos[env2.arm_qadr[s]].copy(), "hand": np.zeros(22)} for s in A.SIDES}
 for e in entries:
+    if "force_targets" in e: trk2.set_targets(e["force_targets"])
     if "cmd" not in e: continue
     goal = {s: {"arm": np.asarray(e["cmd"][f"{s}_arm"], float), "hand": np.asarray(e["cmd"][f"{s}_hand"], float)} for s in A.SIDES}
     n = int(e["ticks"])
     for i in range(n):
         a0 = {s: {k: tg[s][k] + (i / n) * (goal[s][k] - tg[s][k]) for k in ("arm", "hand")} for s in A.SIDES}
         a1 = {s: {k: tg[s][k] + ((i + 1) / n) * (goal[s][k] - tg[s][k]) for k in ("arm", "hand")} for s in A.SIDES}
-        RS.step_targets(env2, a0, a1, 1, svc.substeps)
+        FC.step_tick(env2, a0, a1, svc.substeps, trk2)
     tg = goal
 dev = float(np.abs(env2.data.qpos - q_live).max()); print(f"replay of {sum('cmd' in e for e in entries)} logged motions: max |qpos difference| = {dev:.2e}")
 assert dev < 1e-6, "the step log does not replay exactly"
-del env2, q_live
+del env2, q_live, trk2
 import gc; gc.collect()
 
 # 5. phases, feedback, survival of errors
@@ -150,6 +153,6 @@ r = call(op="command", targets={"right_hand": [0.0] * 22}, duration=30.0); print
 assert r["ended"], "the test episode did not end when its time ran out"
 print("after the end ->", err(op="command", targets={}, duration=0.1))
 res = json.loads((out / "result.json").read_text())
-print("result.json:", {k: res[k] for k in ("episode_seeds", "episode_phase", "episode_reason", "episode_success", "test_seeds", "test_success", "practice_sim_time", "success")})
+print("result.json:", {k: res[k] for k in ("episode_seeds", "episode_phase", "episode_reason", "episode_success", "test_seeds", "test_success", "practice_sim_time", "episode_wall_s", "success")})
 assert res["episode_phase"] == ["practice"] * 4 + ["test"] and res["test_seeds"] == [1]
 print("AGENT_HARNESS_OK")

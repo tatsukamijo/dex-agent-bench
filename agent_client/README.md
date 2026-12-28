@@ -108,8 +108,21 @@ stop_on={"fingertip_force": {"right": 2.0}}                               # any 
 stop_on={"fingertip_force": {"right": {"thumb": 1.0, "index": 1.0}}}      # per finger
 stop_on={"contact_force": {"right": 5.0}}                                 # all external contact on the right arm + hand, summed
 ```
-The fingers are position controlled: grip force comes from commanding the fingers past the point of contact. Closing
-exactly to the contact gives no grip; closing far past it pushes the object out of the hand.
+The finger joints are position controlled with low gains (`spec()['hand_joint_kp']`, 3-13 N·m/rad): with plain joint
+targets, force on an object comes only from commanding the joints past the point of contact.
+
+**Fingertip force control.**
+```python
+r.set_fingertip_force("right", {"thumb": 3.0, "index": 3.0, "middle": 3.0})   # newtons per fingertip pad
+r.command({}, duration=1.0)                                                    # let it act
+obs.state["right_force_control"]     # per finger: target_N, measured_N, curl (0..1), contact ("none yet" / "yes" / "lost")
+r.set_fingertip_force("right", None)                                           # off
+```
+A finger with a force target closes further along its flexion joints, on top of its commanded joint targets, until
+its fingertip pad reads the target normal force, and keeps tracking that force during every later motion of the arm or
+hand until the target is changed. A finger that has met nothing yet keeps closing (about 0.8 rad/s) until its curl
+reaches 1; a fingertip that loses its contact later holds its posture (`contact: "lost"`) until its target is set again.
+The controller measures the fingertip pad only; contact on other parts of the finger does not count.
 
 ```python
 r.ik("right", pos=[0.70, 0.0, 0.15], rpy=[0, 0, 0])   # {'arm_q', 'position_error_m', 'orientation_error_rad', 'reachable', 'limit_margin_rad', 'joint_travel_rad'}
