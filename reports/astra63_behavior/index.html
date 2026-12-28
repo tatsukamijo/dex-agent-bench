@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astra 6.3 hand behavior</title>
+<meta name="claude:search" content="Behavior analysis of the Astra 6.3 coding agent on 24 simulated two-handed manipulation tasks: what it solves, what it fails, how it moves the robot fingers, with stills, a per-task bar chart and a list of every failure.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#eef5f0);--dim:light-dark(#55585f,#a3b3aa);--acc:light-dark(#00a862,#1fbf78);--mist:light-dark(#eafaf2,#0e2419);--line:light-dark(#d9dedb,#24382d);--miss:light-dark(#d5dad7,#2c4035)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:44px max(16px,calc((100vw - 1120px)/2))}.mist{background:var(--mist)}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.1;margin:0 0 14px;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px);max-width:20ch}h2{font-size:clamp(25px,3.2vw,34px);max-width:30ch}h3{font-size:19px;line-height:1.25;margin-bottom:6px}
+p,li{max-width:70ch}p{margin:0 0 14px}.dim,figcaption span,.n{color:var(--dim)}.n{font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:32px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:22px 18px;margin-top:22px}
+figure{margin:0}img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:var(--miss)}figcaption{font-size:15px;line-height:1.4;padding-top:8px}figcaption b,figcaption span{display:block}figcaption span{font-size:13px;overflow-wrap:anywhere}
+.bar{display:grid;grid-template-columns:minmax(0,190px) 130px 1fr;gap:12px;align-items:center;padding:4px 0;font-size:15px;line-height:1.3}
+.cells{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}.cells i{height:14px;border-radius:3px;background:var(--miss)}.cells i.y{background:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.4}th,td{text-align:start;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}th{font-weight:600}td.num,th.num{font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 100px}.bar span:last-child{display:none}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:first-child{font-weight:600}}
+</style></head><body>
+<header class="mist">
+<h1>Astra 6.3 uses its hands as a set of grippers it shapes once, then moves with the arm</h1>
+<p>It solved 89 of 120 runs. It is precise at measuring, aligning and inserting. It fails when an object needs steadying while it is worked on, when a mechanism is hidden, or when a mistake can't be undone.</p>
+<p class="n">Based on 120 runs: 24 tasks, 5 runs each, one attempt per run, two YAM arms with 22-joint Sharpa hands in simulation. The simulator pauses while the model thinks. Sources are the logged joint commands and contact forces, the agent's code and commentary, the scoring code, and selected videos.</p>
+<div class="pics" id="p1"></div>
+</header>
+
+<section><h2>How it controls the hand</h2>
+<div class="two"><div>
+<h3>One hand shape per job</h3><p>It works out finger positions for the object, closes in one or a few steps, then leaves the fingers alone. Changing finger joints with the arm still takes about 4% of robot time. Arm-only motion takes about 51%, arm and fingers together 16%, and holding still 30%.</p>
+<h3>Fingers move as a block</h3><p>In 62% of its hand commands the index, middle and ring knuckles are within 0.1 rad (6°) of each other. Rotation comes from the wrist. When the wrist runs out of travel, it lets go, turns back and grips again, as in the lamp tube. In the runs I read, it never turned a held object within its fingers.</p>
+</div><div>
+<h3>It often leaves the thumb out</h3><p>It prefers to hook four fingers under a handle, squeeze between two neighbouring fingers, or straddle an object with the index and little finger. It brings the thumb in for round or heavy items: the can, the DIN module, the pen.</p>
+<h3>It checks force but doesn't control it</h3><p>It reads the fingertip forces in its code, mainly to confirm contact before lifting. It used the built-in “hold this force” mode in 1 of 120 runs, a box-carrying run where the cameras had gone blank and it had to work by touch. Otherwise it squeezes by setting finger targets slightly inside the object.</p>
+</div></div>
+<div class="scroll"><table><thead><tr><th>Measured from the robot logs</th><th class="num">Astra 6.3</th><th class="num">Opus 5.6</th><th class="num">Astra 6.0</th></tr></thead><tbody>
+<tr><td>Runs that used force control</td><td class="num">1 of 120</td><td class="num">61 of 120</td><td class="num">58 of 120</td></tr>
+<tr><td>Robot time with a thumb tip touching something</td><td class="num">13%</td><td class="num">40%</td><td class="num">31%</td></tr>
+<tr><td>Hand commands with the thumb swung in front of the palm (over 0.8 rad)</td><td class="num">26%</td><td class="num">62%</td><td class="num">34%</td></tr>
+<tr><td>Hand commands with index, middle and ring knuckles aligned</td><td class="num">62%</td><td class="num">46%</td><td class="num">52%</td></tr>
+<tr><td>Runs solved</td><td class="num">89</td><td class="num">85</td><td class="num">24</td></tr></tbody></table></div>
+<p class="n" style="margin-top:12px">Percentages are averaged within each task, then across the 24 tasks. Touch sensors cover only the last finger segment, so a grip on the middle of the fingers reads as no contact. Opus runs in a different harness (Claude Code), so that column compares model and harness together. More force control or thumb use did not mean more success: Astra 6.0 used both more and solved far fewer.</p>
+</section>
+
+<section class="mist"><h2>What it tends to do</h2>
+<ul>
+<li><b>Measures before it moves.</b> It turns depth images into 3D points, fits object positions, and brings a wrist camera in close to read slots, pins and labels.</li>
+<li><b>Works in short, checked steps.</b> A typical run has about 60 motion commands. It often lifts a little first to see whether the object follows the hand.</li>
+<li><b>Corrects for the robot.</b> It notices that a loaded wrist sags or an object tilts in the grip, and aims at the measured position instead of the commanded one.</li>
+<li><b>Recovers from slips.</b> Its commentary describes an object slipping, tipping over or falling, or a missed push, in 33 runs. It still solved 15 of them.</li>
+<li><b>Admits defeat, but overcalls completion.</b> All 16 times it gave up, the run had failed. But it declared 15 failed runs “done”, and in 9 of those its closing summary described the task as complete: medicine cap 3, booster tray 2, rail carriage 2, lamp tube 1, DIN module 1. The cap really was off in its three, and the DIN module may have been right. In 74 of the 89 successes the simulator ended the run first, so it rarely had to judge success itself.</li>
+</ul></section>
+
+<section><h2>14 tasks solved every time, 4 never</h2>
+<p>Five blocks per task, one per run; green is solved.</p><div id="bars"></div>
+<div class="two" style="margin-top:30px"><div><h3>Easy for it</h3><p>Pick, carry, place, pour, press, push and insert, including tight fits: a pen into a holder, wine-glass bases into a rack with a few millimetres to spare, a T-slot carriage with about 1 mm each side. Two-handed work is also fine when both hands do the same thing together, or one simply holds. Its solved runs used a median of 24 s of robot time and 8 minutes of real time.</p></div>
+<div><h3>Hard for it</h3><p>Steadying a light object while pushing and turning it, controlling a flow of granules or liquid, seating a lid it has knocked out of place, and guessing at a part it can't see. These are mostly long tasks where one early slip spoils the rest.</p></div></div>
+</section>
+
+<section class="mist"><h2>Why the 31 failed runs failed</h2>
+<div class="pics" id="p2"></div>
+<div style="margin-top:26px"><table class="stack"><thead><tr><th style="width:22%">Task</th><th style="width:10%">Failed</th><th>What went wrong</th></tr></thead><tbody id="fails"></tbody></table></div>
+</section>
+
+<section><h2>Treat these scores with care</h2>
+<h3>Blank cameras during some runs</h3>
+<p>In some runs all three cameras return plain grey images with no depth for part of the episode. It looks like a rendering fault, not agent behaviour. I confirmed it by eye in two runs and counted the rest from the overhead view in the recorded videos. Astra 6.3 was hit least.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th class="num">Any blank frames</th><th class="num">20% or more blank</th><th class="num">Of those, failed</th></tr></thead><tbody>
+<tr><td>Astra 6.3</td><td class="num">13</td><td class="num">1</td><td class="num">0</td></tr><tr><td>Opus 5.6</td><td class="num">24</td><td class="num">10</td><td class="num">5</td></tr><tr><td>Sonnet 5.6</td><td class="num">22</td><td class="num">8</td><td class="num">4</td></tr><tr><td>Fable 5.2</td><td class="num">36</td><td class="num">14</td><td class="num">10</td></tr><tr><td>Astra 6.0</td><td class="num">24</td><td class="num">11</td><td class="num">11</td></tr></tbody></table></div>
+<p class="n" style="margin-top:12px">Out of 120 runs each. I have not found the cause, and I can't say how many of these runs would have succeeded with working cameras. The gap between Astra 6.3 and the others may be partly inflated. For Astra 6.3, three of the five analytical-balance runs had short dropouts (1–6% of the run).</p>
+<div class="two" style="margin-top:26px"><div><h3>One DIN-rail failure may be a scoring error</h3><p>In run 4 the module ends up against the rail and stays there after release, yet scores 0. The scorer gives no credit unless the module was first raised 3 cm, and that never registered here. A replay is needed to tell whether the latch also clicked.</p></div>
+<div><h3>Rules the agent was never told</h3><p>Dragging the rail more than 3 cm, dropping the booster tray, or tipping the medicine bottle past 45° fails the run. The instructions mention none of these. The bottle rule is why three runs that got the cap off scored 0.</p></div></div>
+<h3 style="margin-top:20px">Limits of this analysis</h3><p>This is simulation only, with five runs per task. Solved and failed runs come mostly from different tasks, so differences between them reflect the task as much as the behavior. I read the commentary of every failed run and two successes per task where available, but did not watch all 120 videos. The model's private reasoning isn't recorded.</p>
+</section>
+<script>{
+const fig=a=>a.map(([f,t,d,r])=>`<figure><img src="img/${f}.jpg" alt="${t}" loading="lazy"><figcaption><b>${t}</b>${d}<span>${r}</span></figcaption></figure>`).join('');
+document.getElementById('p1').innerHTML=fig([
+['hammer','Four-finger hook','Handle lies across curled fingers, thumb out of the way.','hammer-strike, layout 7'],
+['tube','Hook from below','Both hands curl under the tube and turn it with the wrists.','lamp-tube-replace, run 3'],
+['cap','Index and little finger straddle','Outer fingers grip the rim, middle ones press down.','child-resistant-cap, run 2'],
+['carriage','Pinch between two fingers','Middle and ring squeeze the carriage, others spread clear.','rail-carriage, run 2'],
+['stem','Stem between fingers','The glass hangs from a stem held between two fingers.','hang-stemware-rack, run 2'],
+['bottle','Hand through the handle','Four fingers hook the handle, then the arm tilts the bottle.','grasp-bleach, layout 7'],
+['can','Full wrap with thumb','The thumb joins in for a round, heavier can.','pour-can, layout 7'],
+['boxes','Flat hands','Straight fingers press on both sides of the stack.','carry-boxes, run 2']]);
+document.getElementById('p2').innerHTML=fig([
+['balance','Granules arrive in clumps','It stops within 0.05 g, but some have already bounced out.','analytical-balance, run 1'],
+['peg','Stuck 1.5 cm short','It keeps pushing against a stop it can\'t explain.','hidden-ball-peg, run 3'],
+['lid','Lid lost','The lid came off the bowl and never sealed again.','vacuum-desiccator, run 5'],
+['din','Against the rail, scored 0','Possible scoring error; see below.','din-rail-mount, run 4']]);
+const B=[['Bench vise',5],['Carry stacked boxes',5],['Dual-latch lid',5],['Hammer strike',5],['Insert pen',5],['Open faucet',5],['Pour can',5],['Push T',5],['Stack cube',5],['Hang wine glasses',5],['Phone buttons',5],['Push-fit release',5],['Stop centrifuge, move tube',5],['Move pot, turn off burner',5],['Lamp tube',4,'one tube not fully locked'],['Bleach bottle',4,'one dropped on the last tilt'],['DIN rail module',4,'one possible scoring error'],['Rail carriage',3,'one short of the click, one dragged the rail'],['Booster tray',2,'tray tipped in the grip or pins not locked'],['Vacuum desiccator',2,'lid not resealed'],['Analytical balance',0,'spilled granules every time'],['Medicine bottle cap',0,'bottle tipped over every time'],['Peg with hidden ball',0,'never found the blocking ball'],['Burette titration',0,'flask touched the tip within 19 s every time']];
+document.getElementById('bars').innerHTML=B.map(([t,n,w])=>`<div class="bar"><span>${t}</span><div class="cells" role="img" aria-label="${n} of 5 solved" title="${t}: ${n} of 5 solved">${[0,1,2,3,4].map(i=>`<i class="${i<n?'y':''}"></i>`).join('')}</div><span class="n">${n}/5${w?' · '+w:''}</span></div>`).join('');
+document.getElementById('fails').innerHTML=[
+['Medicine bottle cap','5','It pressed and turned with the bottle standing unsupported, and the bottle fell over in every run. In three runs it then got the cap off, which no longer counted.'],
+['Burette titration','5','The flask touched the burette tip 7 to 19 seconds in, although the instructions forbid it. At most it suspected brief contact. Two runs still reached a lasting pink. No model solves this task, and neither does its own scripted demo in our setup.'],
+['Peg with hidden ball','5','A loose ball inside the block stops the peg. It saw a slot at the far end and in three runs poked at it, but never concluded that something had to come out. It pushed harder, realigned and ran out of time or stopped.'],
+['Analytical balance','5','Everything up to the pour worked in all five runs. Then granules came out in batches and bounced. Run 1 stopped at 1.05 g, inside the tolerance, and lost half the score for spills. The vial slipped from a fingertip grip in three runs.'],
+['Vacuum desiccator','3','The lid slipped, jammed or fell off while being moved, so the chamber would not seal. The vial also tipped over in two runs.'],
+['Booster tray','3','The tray tipped out of the side grip in two runs. One of those ended level at the right notch but scored 0, probably because dropping the tray fails the run, a rule the agent was not told. In the third the tray sat at the right notch, but the pins had not locked.'],
+['Rail carriage','2','One stopped before the plunger clicked and reported success. In the other the whole rail slid with the carriage.'],
+['Lamp tube, bleach bottle, DIN module','1 each','The tube slipped in the grip during the turn; the bottle fell during the last tilt; the module is the possible scoring error.']
+].map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+}</script></body></html>

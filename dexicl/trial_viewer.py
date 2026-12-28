@@ -95,6 +95,7 @@ class Recorder:
         self.call, self.note, self.status = 0, "", ""
         self.agent = ""                                        # "Claude Opus 5.5 (claude) · pick · fingertip actions · ..."
         self.hits, self.query, self.active = [], "", None     # retrieved clips of the current episode
+        self.show_panel = True                                 # right-hand "retrieved human experience" panel: only for trials with the prior tools
         self.clip_cache = {}
         self.Image, self.Draw = Image, ImageDraw
         try:
@@ -207,17 +208,18 @@ class Recorder:
         if self.tp is not None:
             self.tp.update_scene(env.data, camera=self.cam)
             tp = self.Image.fromarray(self.tp.render())
-        W = TP_W + PANEL_W; H = HEADER_H + TP_H + COMP_H + FOOTER_H
+        W = TP_W + (PANEL_W if self.show_panel else 0); H = HEADER_H + TP_H + COMP_H + FOOTER_H
         frame = self.Image.new("RGB", (W, H), BG)
         frame.paste(tp, (0, HEADER_H)); frame.paste(comp, (0, HEADER_H + TP_H))
-        frame.paste(self._panel(len(self.frames)), (TP_W, HEADER_H))
+        if self.show_panel:
+            frame.paste(self._panel(len(self.frames)), (TP_W, HEADER_H))
         d = self.Draw.Draw(frame)
         # header: episode k/N, call, time, score so far
         self._text(d, (14, 9), f"Episode {self.episode}/{self.n_episodes}", self.font_b, fill=ACCENT)
         self._text(d, (200, 12), f"call {self.call}   t = {env.step_count * 0.1:5.1f} s", self.font)
         score = " ".join(["ok" if r else "x" for r in self.ep_results] + ["-"] * (self.n_episodes - len(self.ep_results)))
         self._text(d, (430, 12), "episodes: " + score, self.font, fill=MUTED)
-        if self.agent:                                     # which agent produced this rollout, on every frame
+        if self.agent and self.show_panel:                 # which agent produced this rollout, on every frame
             self._text(d, (TP_W + 14, 12), "agent: " + self.agent, self.font, fill=TXT)
         if self.status:                                    # episode result badge over the third-person view
             col = OK if "SUCCESS" in self.status else BAD if "FAIL" in self.status else TXT
@@ -227,7 +229,7 @@ class Recorder:
         # footer: note + contacts
         y = HEADER_H + TP_H + COMP_H
         d.rectangle([0, y, W, H], fill=(18, 18, 24))
-        for i, line in enumerate(self._wrap(self.note or "", 150)[:2]):
+        for i, line in enumerate(self._wrap(self.note or "", 150 if self.show_panel else 76)[:2]):
             self._text(d, (14, y + 8 + 19 * i), line, self.font, fill=(215, 228, 255))
         sides = (self.side,) if self.side in A.SIDES else A.SIDES
         contact = "not measured in this simulator" if not hasattr(env, "fingertip_forces") else "  ".join(f"{sd}: " + (", ".join(f"{f} {v:.0f} N" for f, v in env.fingertip_forces(sd).items() if v > 0.5) or "no contact") for sd in sides)
@@ -280,6 +282,41 @@ def action_summary(prev, tgt):
     return out
 
 
+def _rs_step(env, entry, a0, a1, substeps):
+    """One control tick with the stepper the trial ran with (entry["stepper"]): 2 = force_control.step_tick with the
+    fingertip force tracker, otherwise the legacy step_targets."""
+    if entry.get("stepper", 1) >= 2:
+        from dexicl import force_control as FC
+        if getattr(env, "_rs_tracker", None) is None:
+            env._rs_tracker = FC.Tracker(env)
+        FC.step_tick(env, a0, a1, substeps, env._rs_tracker)
+    else:
+        from dexicl.robot_server import step_targets
+        step_targets(env, a0, a1, 1, substeps)
+
+
+def _rs_hook(env, entry, i):
+    """Call the env's per-0.1 s hook (latches, press detection, best-height tracking) at the control ticks where the robot
+    server called it during the trial; a tick-by-tick replay through step_targets(n=1) never reaches it by itself.
+    Protocol 2 logs (entries carry "phase"): every second tick of the episode, holds included. Older logs: every second
+    tick of each command."""
+    if "phase" in entry:
+        env._rs_ticks = getattr(env, "_rs_ticks", 0) + 1
+        if env._rs_ticks % 2 == 0:
+            env._on_step()
+    elif (i + 1) % 2 == 0:
+        env._on_step()
+
+
+def _rs_hold(env, entry, seconds=1.0):
+    """The 1 s hold of the joint targets at the end of an episode, tick by tick with the hook."""
+    from dexicl.robot_server import step_targets, CONTROL_DT as RS_DT
+    from dexicl.mw_env import PHYSICS_DT as _PDT
+    for i in range(int(round(seconds / RS_DT))):
+        _rs_step(env, entry, env._rs_targets, env._rs_targets, int(round(RS_DT / _PDT)))
+        _rs_hook(env, entry, i)
+
+
 def replay_and_record(tdir, t):
     """Deterministic replay of steps.jsonl with frames; returns (recorder, per-entry info list, final metrics)."""
     from dexicl.tasks import make_env, TASK
@@ -304,6 +341,7 @@ def replay_and_record(tdir, t):
             print("note: scene files changed since this trial ran; cameras/observations in the video may differ from what the agent saw")
     except Exception:
         pass
+    rec.show_panel = bool(t.get("prior"))             # no retrieval in this trial: no panel, the video is just the robot views
     rec.note = "episode start: initial scene"
     rec.grab(); rec.hold(FPS)                       # 1 s on the initial scene
     entries = [json.loads(l) for l in open(tdir / "steps.jsonl")] if (tdir / "steps.jsonl").exists() else []
@@ -315,9 +353,7 @@ def replay_and_record(tdir, t):
         info = {"call": e.get("call"), "step0": step0, "f0": f0, "entry": e, "episode": e.get("episode", 1)}
         if "episode_end" in e:                        # score shown, then the next layout
             if hasattr(env, "_rs_targets"):            # coding-agent trial: hold joint targets (the env's IK settle may be infeasible)
-                from dexicl.robot_server import step_targets, CONTROL_DT as RS_DT
-                from dexicl.mw_env import PHYSICS_DT as _PDT
-                step_targets(env, env._rs_targets, env._rs_targets, int(round(1.0 / RS_DT)), int(round(RS_DT / _PDT)))
+                _rs_hold(env, e)
             else:
                 env.settle(1.0)
             m = env.metrics()
@@ -334,6 +370,9 @@ def replay_and_record(tdir, t):
                 env.reset(seed=ep_seeds[e["episode"]], side=t["side"])
                 if hasattr(env, "_rs_targets"):
                     env._rs_targets = {s: {"arm": env.data.qpos[env.arm_qadr[s]].copy(), "hand": np.zeros(22)} for s in A.SIDES}
+                    env._rs_ticks = 0
+                    if getattr(env, "_rs_tracker", None) is not None:
+                        env._rs_tracker.reset()
                 rec.new_episode(e["episode"] + 1); rec.status = ""
                 rec.note = f"episode {e['episode'] + 1}/{len(ep_seeds)} starts: new layout, same task"; rec.grab(); rec.hold(FPS)
             info["step1"] = env.step_count; info["f1"] = len(rec.frames); info["forces"] = {sd: {} for sd in A.SIDES}; info["success_now"] = bool(m.get("success"))
@@ -355,13 +394,21 @@ def replay_and_record(tdir, t):
             for i in range(n):                         # one tick at a time so a frame can be grabbed every 0.1 s
                 a0 = {s: {k: start[s][k] + (i / n) * (goal[s][k] - start[s][k]) for k in ("arm", "hand")} for s in A.SIDES}
                 a1 = {s: {k: start[s][k] + ((i + 1) / n) * (goal[s][k] - start[s][k]) for k in ("arm", "hand")} for s in A.SIDES}
-                step_targets(env, a0, a1, 1, substeps)
+                _rs_step(env, e, a0, a1, substeps)
                 env.step_count = step0 + int((i + 1) * RS_DT / 0.1)   # the header clock (step_targets bypasses env.execute)
+                _rs_hook(env, e, i)
                 if (i + 1) % 2 == 0:
                     rec.grab()
             env.step_count = int(e.get("step", round(env.step_count)))
             env._rs_targets = goal
             info["action"] = []
+        elif "force_targets" in e:                      # fingertip force targets changed (dexicl.force_control)
+            from dexicl import force_control as FC
+            if getattr(env, "_rs_tracker", None) is None:
+                env._rs_tracker = FC.Tracker(env)
+            env._rs_tracker.set_targets(e["force_targets"])
+            ft = "; ".join(f"{sd}: " + ", ".join(f"{f} {v:g} N" for f, v in d.items()) for sd, d in e["force_targets"].items()) or "off"
+            rec.note = "fingertip force targets: " + ft; info["kind"] = "note"; rec.grab()
         elif "note" in e and not any(k in e for k in ("cmd", "targets", "prior_replay", "rejected", "episode_end", "retrieve", "inspect")):
             rec.note = e["note"]; info["kind"] = "note"; rec.grab()      # coding-agent free-text note, no motion
         elif "rejected" in e:
