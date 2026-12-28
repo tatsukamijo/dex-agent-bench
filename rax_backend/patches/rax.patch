@@ -1,0 +1,87 @@
+diff --git a/agent_skills/auto-research/autonomous-control/SKILL.md b/agent_skills/auto-research/autonomous-control/SKILL.md
+index 2a80c00..54e03ed 100644
+--- a/agent_skills/auto-research/autonomous-control/SKILL.md
++++ b/agent_skills/auto-research/autonomous-control/SKILL.md
+@@ -145,8 +145,13 @@ the same in exploration, rehearsals and the formal batch:
+ def main(ctx):
+     reply = ctx.call("{{ robot.observe }}")
+     # Your observation–decision–action loop:
++{% if robot.step == 'dexjoco_step' %}
+     # ctx.call("dexjoco_step", actions=action_rows)  # official rows: flange xyz, rotvec, hand joints
+     # ctx.call("dexjoco_hold", steps=10)
++{% else %}
++    # ctx.call("{{ robot.step }}", actions=action_rows)  # rows as robot-interface describes
++    # ctx.call("{{ robot.step | replace('_step', '_hold') }}", steps=10)
++{% endif %}
+ ```
+ 
+ Only the development wrapper opens the context:
+diff --git a/auto_research_agent/api/runtime.py b/auto_research_agent/api/runtime.py
+index 201d817..46892a1 100644
+--- a/auto_research_agent/api/runtime.py
++++ b/auto_research_agent/api/runtime.py
+@@ -16,7 +16,7 @@ import socket
+ _channel_lock = threading.RLock()
+ # Session-wide tools: status, Gemini and the benchmark's pure computation tools, which need no
+ # episode or environment (the registry's unscoped_tools in services/benchmarks.py).
+-SESSION_TOOLS = frozenset({'gemini_generate', 'status', 'dexjoco_rotation_math'})
++SESSION_TOOLS = frozenset({'gemini_generate', 'status', 'dexjoco_rotation_math', 'yam_rotation_math'})
+ 
+ 
+ class PrintLog:
+diff --git a/services/benchmarks.py b/services/benchmarks.py
+index 29b25f7..c4bb7d8 100644
+--- a/services/benchmarks.py
++++ b/services/benchmarks.py
+@@ -17,6 +17,12 @@ DEXJOCO_TOOLS = frozenset({
+     'dexjoco_rotation_math', 'dexjoco_preview_describe', 'dexjoco_preview_run',
+ })
+ 
++# dex_icl_vlm's robot (two I2RT YAM arms with Sharpa Wave hands, Isaac Lab-Arena): the DexJoCo
++# tools one for one, without the robot-only preview (services/yam, an overlay kept outside this tree).
++YAM_TOOLS = frozenset({
++    'yam_status', 'yam_observe', 'yam_step', 'yam_hold', 'yam_pixel_to_position', 'yam_rotation_math',
++})
++
+ 
+ @dataclass(frozen=True, eq=False)  # Identity: entries are singletons with dict fields.
+ class Benchmark:
+@@ -154,6 +160,38 @@ BENCHMARKS = {
+             'expert_content': ('full', 'DexJoCo expert episodes are complete recordings.'),
+         },
+     ),
++    'yam': Benchmark(
++        name='yam', label='YAM', adapter='services.yam.benchmark',
++        robot_tools=YAM_TOOLS, geometry_tools=frozenset({'yam_pixel_to_position'}),
++        unscoped_tools=frozenset({'yam_rotation_math'}),
++        mutating=frozenset({'yam_step', 'yam_hold'}),
++        previewable=frozenset(), status_tool='yam_status', observe_tool='yam_observe',
++        tool_prefixes=('yam_',), episode_tool_prefixes=('yam_',),
++        simulator_modules=('services.yam.server',), startup_seconds=900,
++        robot={'benchmark': 'YAM', 'status': 'yam_status', 'observe': 'yam_observe',
++               'step': 'yam_step', 'plan': '', 'pixel': 'yam_pixel_to_position',
++               'hz': 20,
++               'overview_camera': 'top', 'overview': 'overhead',
++               'cameras': ('top', 'wrist_left', 'wrist_right'),
++               'arms': 'dual', 'wrist_images': '`wrist_left` or `wrist_right`',
++               'tracking_skill': 'robot-interface'},
++        graded_score=False, method_skills=True, episode_reviews=False,
++        planner_files=('services/yam/session.py', 'services/simulator/protocol.py'),
++        vocabulary=r'yam_|\bYAM\b|\bSharpa\b',
++        task_tag='YAM', score_label='Formal success rate (held-out layouts)',
++        layout_note='YAM: exploration cycles through the layouts not held out; formal plays the held-out layouts.',
++        setup_defaults={'formal_episodes': 5, 'formal_workers': 1, 'formal_eval_seed': 1, 'exploration_start_seed': 0,
++                        'demonstration_context': 'none', 'expert_demonstrations': 0},
++        cli_defaults={'exploration_start_seed': 0, 'formal_episodes': 5, 'formal_workers': 1},
++        fixed={
++            'formal_eval_seed': (1, 'Formal always uses the held-out YAM layouts.'),
++            'demonstration_context': ('none', 'YAM sessions give the agent no demonstrations.'),
++            'expert_demonstrations': (0, 'YAM sessions have no expert episodes.'),
++            'episode_reviews': ('off', 'YAM sessions have no ground-truth episode reviews.'),
++            'exploration_envs': (1, 'One Isaac simulator per GPU.'),
++            'formal_workers': (1, 'One Isaac simulator per GPU.'),
++        },
++    ),
+ }
+ ALL_ROBOT_TOOLS = frozenset().union(*(b.robot_tools for b in BENCHMARKS.values()))
+ ALL_MUTATING = frozenset().union(*(b.mutating for b in BENCHMARKS.values()))
