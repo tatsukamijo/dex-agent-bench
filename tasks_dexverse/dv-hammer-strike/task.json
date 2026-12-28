@@ -1,0 +1,20 @@
+{
+ "title": "Drive a nail into a block with a hammer, using a five-fingered hand",
+ "category": "Dexterous teleop import (DexVerse)",
+ "keywords": [
+  "single-arm",
+  "dexterous hand",
+  "tool use",
+  "hammer",
+  "articulated object",
+  "human teleop demos"
+ ],
+ "instruction": "Pick up the hammer and drive the nail into the block.",
+ "context": "Imported from DexVerse (Dexverse-FunctionalHammerStrike-v0) because the release carries 20 human teleoperation demos of it with a floating Sharpa Wave right hand, the same hand our arms carry. The demos are in demos/, converted to our robot.",
+ "setup": "World frame for this text: 'in front' is away from the arm bases, 'left' and 'right' are from the robot's view. Three things on the table. Hammer (YCB 048, enlarged 1.2x: steel head and wooden handle, about 40 cm long, 0.6 kg, loose) resting on its side on a stand, slightly tilted and overhanging the stand's edge, 46 to 69 cm in front of the bases and 40 to 54 cm right of the midline, turned by some angle about the vertical. Stand: a dark brown disc 20 cm across and 5 cm tall, fixed, 48 to 75 cm in front of the bases and 30 to 44 cm right of the midline. Block: a light brown 10 cm cube, fixed, 45 to 68 cm in front of the bases and 5 to 15 cm left of the midline, with a steel nail upright in the centre of its top (shaft 16 mm thick, head 40 mm across, head top 88 mm above the block). The nail slides only straight down, up to 70 mm, and starts fully out. The start poses are those of one of 20 fixed start layouts, chosen by DEXICL_DV_LAYOUT.",
+ "scoring": "1.0: the nail has moved at least 60 mm down from its start position (of 70 mm possible); the trial ends once this has held for 0.15 s (3 steps at 20 Hz). 0 otherwise. This is the joint test of the source task's success. The source additionally refuses success while a fingertip is within 25 mm of where the nail head started (so the nail cannot be pressed in by hand); that test is not applied here. Correction (2026-12-06): the source fingertip rule IS now applied here: no fingertip of either hand may be inside the source no-touch zone on a step that counts as success (task.py ZONES); any sentence above saying it is not applied or not scored is superseded.",
+ "run_limit": "400 steps (20 seconds at 20 Hz)",
+ "reset_notes": "Put the hammer back on the stand at its start pose and pull the nail fully out (joint position 0).",
+ "fidelity": "The source scene is reproduced with one fixed shift (50 cm forward, 15 cm to the right, table height matched) from the source's own hammer and nail-block files at the source's scale, mass and joint gains (stiffness 0, damping 0.1). The source hand floats freely; here it is on a 6-joint arm, which reaches every frame of 9 of the 20 demos (lowest share 84 %, median 97 %; demos/index.json). As in the source, gravity is switched off for the block and nail and the nail drive is capped at effort 1.0 and speed 10.0. The source ends the episode on the first passing step; here the test must hold for 0.15 s. The stand is kinematic in the source and a fixed object here. Table friction and contact parameters are this simulator's. Nothing has been run in our simulator yet. Correction (2026-12-06): the source fingertip rule IS now applied here: no fingertip of either hand may be inside the source no-touch zone on a step that counts as success (task.py ZONES); any sentence above saying it is not applied or not scored is superseded.",
+ "scores": "none yet"
+}

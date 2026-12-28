@@ -1,0 +1,171 @@
+{
+ "task": "hammer-strike",
+ "source": "DexVerse cross_20 (CC BY 4.0), floating Sharpa Wave right hand, human XR hand-tracking teleoperation",
+ "scene_shift_m": [
+  0.5,
+  -0.15,
+  0.1475
+ ],
+ "demos": [
+  {
+   "demo": 0,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_0",
+   "frames": 103,
+   "seconds": 5.15,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 1,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_1",
+   "frames": 89,
+   "seconds": 4.45,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 2,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_2",
+   "frames": 108,
+   "seconds": 5.4,
+   "source_success": true,
+   "reachable_share": 0.917
+  },
+  {
+   "demo": 3,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_3",
+   "frames": 96,
+   "seconds": 4.8,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 4,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_4",
+   "frames": 99,
+   "seconds": 4.95,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 5,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_5",
+   "frames": 108,
+   "seconds": 5.4,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 6,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_6",
+   "frames": 112,
+   "seconds": 5.6,
+   "source_success": true,
+   "reachable_share": 0.92
+  },
+  {
+   "demo": 7,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_7",
+   "frames": 102,
+   "seconds": 5.1,
+   "source_success": true,
+   "reachable_share": 0.902
+  },
+  {
+   "demo": 8,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_8",
+   "frames": 102,
+   "seconds": 5.1,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 9,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_9",
+   "frames": 110,
+   "seconds": 5.5,
+   "source_success": true,
+   "reachable_share": 0.945
+  },
+  {
+   "demo": 10,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_10",
+   "frames": 87,
+   "seconds": 4.35,
+   "source_success": true,
+   "reachable_share": 0.851
+  },
+  {
+   "demo": 11,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_11",
+   "frames": 88,
+   "seconds": 4.4,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 12,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_12",
+   "frames": 92,
+   "seconds": 4.6,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 13,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_13",
+   "frames": 114,
+   "seconds": 5.7,
+   "source_success": true,
+   "reachable_share": 0.904
+  },
+  {
+   "demo": 14,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_14",
+   "frames": 96,
+   "seconds": 4.8,
+   "source_success": true,
+   "reachable_share": 0.854
+  },
+  {
+   "demo": 15,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_15",
+   "frames": 114,
+   "seconds": 5.7,
+   "source_success": true,
+   "reachable_share": 0.93
+  },
+  {
+   "demo": 16,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_16",
+   "frames": 114,
+   "seconds": 5.7,
+   "source_success": true,
+   "reachable_share": 0.842
+  },
+  {
+   "demo": 17,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_17",
+   "frames": 123,
+   "seconds": 6.15,
+   "source_success": true,
+   "reachable_share": 0.951
+  },
+  {
+   "demo": 18,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_18",
+   "frames": 99,
+   "seconds": 4.95,
+   "source_success": true,
+   "reachable_share": 0.99
+  },
+  {
+   "demo": 19,
+   "source": "Dexverse-FunctionalHammerStrike-v0/part_001.pkl demo_19",
+   "frames": 105,
+   "seconds": 5.25,
+   "source_success": true,
+   "reachable_share": 1.0
+  }
+ ]
+}

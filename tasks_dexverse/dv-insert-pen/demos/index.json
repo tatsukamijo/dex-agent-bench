@@ -1,0 +1,171 @@
+{
+ "task": "insert-pen",
+ "source": "DexVerse cross_20 (CC BY 4.0), floating Sharpa Wave right hand, human XR hand-tracking teleoperation",
+ "scene_shift_m": [
+  0.5,
+  -0.2,
+  0.1475
+ ],
+ "demos": [
+  {
+   "demo": 0,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_0",
+   "frames": 231,
+   "seconds": 11.55,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 1,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_1",
+   "frames": 267,
+   "seconds": 13.35,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 2,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_2",
+   "frames": 219,
+   "seconds": 10.95,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 3,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_3",
+   "frames": 233,
+   "seconds": 11.65,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 4,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_4",
+   "frames": 211,
+   "seconds": 10.55,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 5,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_5",
+   "frames": 220,
+   "seconds": 11.0,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 6,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_6",
+   "frames": 152,
+   "seconds": 7.6,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 7,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_7",
+   "frames": 185,
+   "seconds": 9.25,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 8,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_8",
+   "frames": 157,
+   "seconds": 7.85,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 9,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_9",
+   "frames": 163,
+   "seconds": 8.15,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 10,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_10",
+   "frames": 166,
+   "seconds": 8.3,
+   "source_success": true,
+   "reachable_share": 0.789
+  },
+  {
+   "demo": 11,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_11",
+   "frames": 195,
+   "seconds": 9.75,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 12,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_12",
+   "frames": 197,
+   "seconds": 9.85,
+   "source_success": true,
+   "reachable_share": 0.431
+  },
+  {
+   "demo": 13,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_13",
+   "frames": 209,
+   "seconds": 10.45,
+   "source_success": true,
+   "reachable_share": 0.871
+  },
+  {
+   "demo": 14,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_14",
+   "frames": 207,
+   "seconds": 10.35,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 15,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_15",
+   "frames": 164,
+   "seconds": 8.2,
+   "source_success": true,
+   "reachable_share": 0.768
+  },
+  {
+   "demo": 16,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_16",
+   "frames": 178,
+   "seconds": 8.9,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 17,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_17",
+   "frames": 183,
+   "seconds": 9.15,
+   "source_success": true,
+   "reachable_share": 0.24
+  },
+  {
+   "demo": 18,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_18",
+   "frames": 157,
+   "seconds": 7.85,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 19,
+   "source": "Dexverse-InsertPen-v0/part_001.pkl demo_19",
+   "frames": 184,
+   "seconds": 9.2,
+   "source_success": true,
+   "reachable_share": 1.0
+  }
+ ]
+}

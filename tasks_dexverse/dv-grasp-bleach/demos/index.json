@@ -1,0 +1,171 @@
+{
+ "task": "grasp-bleach",
+ "source": "DexVerse cross_20 (CC BY 4.0), floating Sharpa Wave right hand, human XR hand-tracking teleoperation",
+ "scene_shift_m": [
+  0.35,
+  0.0,
+  0.1475
+ ],
+ "demos": [
+  {
+   "demo": 0,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_0",
+   "frames": 192,
+   "seconds": 9.6,
+   "source_success": true,
+   "reachable_share": 0.755
+  },
+  {
+   "demo": 1,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_1",
+   "frames": 143,
+   "seconds": 7.15,
+   "source_success": true,
+   "reachable_share": 0.783
+  },
+  {
+   "demo": 2,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_2",
+   "frames": 190,
+   "seconds": 9.5,
+   "source_success": true,
+   "reachable_share": 0.711
+  },
+  {
+   "demo": 3,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_3",
+   "frames": 146,
+   "seconds": 7.3,
+   "source_success": true,
+   "reachable_share": 0.733
+  },
+  {
+   "demo": 4,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_4",
+   "frames": 177,
+   "seconds": 8.85,
+   "source_success": true,
+   "reachable_share": 0.746
+  },
+  {
+   "demo": 5,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_5",
+   "frames": 186,
+   "seconds": 9.3,
+   "source_success": true,
+   "reachable_share": 0.57
+  },
+  {
+   "demo": 6,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_6",
+   "frames": 169,
+   "seconds": 8.45,
+   "source_success": true,
+   "reachable_share": 0.751
+  },
+  {
+   "demo": 7,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_7",
+   "frames": 141,
+   "seconds": 7.05,
+   "source_success": true,
+   "reachable_share": 0.823
+  },
+  {
+   "demo": 8,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_8",
+   "frames": 173,
+   "seconds": 8.65,
+   "source_success": true,
+   "reachable_share": 0.705
+  },
+  {
+   "demo": 9,
+   "source": "Dexverse-GraspBleach-v0/part_001.pkl demo_9",
+   "frames": 176,
+   "seconds": 8.8,
+   "source_success": true,
+   "reachable_share": 0.835
+  },
+  {
+   "demo": 10,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_0",
+   "frames": 166,
+   "seconds": 8.3,
+   "source_success": true,
+   "reachable_share": 0.711
+  },
+  {
+   "demo": 11,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_1",
+   "frames": 178,
+   "seconds": 8.9,
+   "source_success": true,
+   "reachable_share": 0.601
+  },
+  {
+   "demo": 12,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_2",
+   "frames": 183,
+   "seconds": 9.15,
+   "source_success": true,
+   "reachable_share": 0.738
+  },
+  {
+   "demo": 13,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_3",
+   "frames": 212,
+   "seconds": 10.6,
+   "source_success": true,
+   "reachable_share": 0.651
+  },
+  {
+   "demo": 14,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_4",
+   "frames": 220,
+   "seconds": 11.0,
+   "source_success": true,
+   "reachable_share": 0.555
+  },
+  {
+   "demo": 15,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_5",
+   "frames": 205,
+   "seconds": 10.25,
+   "source_success": true,
+   "reachable_share": 0.576
+  },
+  {
+   "demo": 16,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_6",
+   "frames": 210,
+   "seconds": 10.5,
+   "source_success": true,
+   "reachable_share": 0.624
+  },
+  {
+   "demo": 17,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_7",
+   "frames": 121,
+   "seconds": 6.05,
+   "source_success": true,
+   "reachable_share": 0.711
+  },
+  {
+   "demo": 18,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_8",
+   "frames": 172,
+   "seconds": 8.6,
+   "source_success": true,
+   "reachable_share": 0.616
+  },
+  {
+   "demo": 19,
+   "source": "Dexverse-GraspBleach-v0/part_002.pkl demo_9",
+   "frames": 195,
+   "seconds": 9.75,
+   "source_success": true,
+   "reachable_share": 0.718
+  }
+ ]
+}

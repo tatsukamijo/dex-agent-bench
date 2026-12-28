@@ -1,0 +1,171 @@
+{
+ "task": "open-faucet",
+ "source": "DexVerse cross_20 (CC BY 4.0), floating Sharpa Wave right hand, human XR hand-tracking teleoperation",
+ "scene_shift_m": [
+  0.3,
+  0.1,
+  0.1475
+ ],
+ "demos": [
+  {
+   "demo": 0,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_0",
+   "frames": 52,
+   "seconds": 2.6,
+   "source_success": true,
+   "reachable_share": 0.962
+  },
+  {
+   "demo": 1,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_1",
+   "frames": 57,
+   "seconds": 2.85,
+   "source_success": true,
+   "reachable_share": 0.772
+  },
+  {
+   "demo": 2,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_2",
+   "frames": 54,
+   "seconds": 2.7,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 3,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_3",
+   "frames": 47,
+   "seconds": 2.35,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 4,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_4",
+   "frames": 62,
+   "seconds": 3.1,
+   "source_success": true,
+   "reachable_share": 0.871
+  },
+  {
+   "demo": 5,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_5",
+   "frames": 55,
+   "seconds": 2.75,
+   "source_success": true,
+   "reachable_share": 0.618
+  },
+  {
+   "demo": 6,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_6",
+   "frames": 54,
+   "seconds": 2.7,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 7,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_7",
+   "frames": 54,
+   "seconds": 2.7,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 8,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_8",
+   "frames": 58,
+   "seconds": 2.9,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 9,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_9",
+   "frames": 60,
+   "seconds": 3.0,
+   "source_success": true,
+   "reachable_share": 0.633
+  },
+  {
+   "demo": 10,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_10",
+   "frames": 54,
+   "seconds": 2.7,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 11,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_11",
+   "frames": 57,
+   "seconds": 2.85,
+   "source_success": true,
+   "reachable_share": 0.754
+  },
+  {
+   "demo": 12,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_12",
+   "frames": 51,
+   "seconds": 2.55,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 13,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_13",
+   "frames": 58,
+   "seconds": 2.9,
+   "source_success": true,
+   "reachable_share": 0.931
+  },
+  {
+   "demo": 14,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_14",
+   "frames": 64,
+   "seconds": 3.2,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 15,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_15",
+   "frames": 53,
+   "seconds": 2.65,
+   "source_success": true,
+   "reachable_share": 0.698
+  },
+  {
+   "demo": 16,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_16",
+   "frames": 58,
+   "seconds": 2.9,
+   "source_success": true,
+   "reachable_share": 0.948
+  },
+  {
+   "demo": 17,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_17",
+   "frames": 58,
+   "seconds": 2.9,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 18,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_18",
+   "frames": 54,
+   "seconds": 2.7,
+   "source_success": true,
+   "reachable_share": 1.0
+  },
+  {
+   "demo": 19,
+   "source": "Dexverse-OpenFaucet-v0/part_001.pkl demo_19",
+   "frames": 49,
+   "seconds": 2.45,
+   "source_success": true,
+   "reachable_share": 1.0
+  }
+ ]
+}
