@@ -120,4 +120,4 @@ Run the quick checks with `python -m unittest discover tests`. They need no simu
 - **Pixel Code Policy** (`experiments/pcp/`): an agent writes a policy offline from demonstrations.
 - **Human and generated video** (`experiments/human_video/`, `experiments/genvid/`): hand motion taken from videos of people.
 
-The MuJoCo project this repo started as is at the tag `mujoco-final`.
+The MuJoCo project this repo started as is at commit `2a10740`.
