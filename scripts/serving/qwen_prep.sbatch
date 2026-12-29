@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=48G
 #SBATCH --time=02:00:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/qwen-prep-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/qwen-prep-%j.out
 # Copies the Qwen4-35B-A3B weights to our scratch, checks them against the Hub's checksums, and builds the vLLM container.
 set -uo pipefail
 SRC=/scratch/jj3007/huggingface/hub/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920

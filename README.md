@@ -64,7 +64,7 @@ You also need these, which are not in the repo:
 
 - an Isaac Lab-Arena environment, and the Robocurve checkout with its `jobs/` folder (`ROBOCURVE_ROOT`)
 - the converted YAM + Sharpa robot model and the DexVerse assets
-- the agent CLIs (`DEXICL_CODEX_BIN_DIR`, `DEXICL_CLAUDE_BIN`) and their logins
+- the agent CLIs (`DEXBENCH_CODEX_BIN_DIR`, `DEXBENCH_CLAUDE_BIN`) and their logins
 
 The job scripts are written for our Slurm cluster and need their paths and accounts changed to run elsewhere. Run results
 (`runs/`) are not in the repo either.
@@ -79,7 +79,7 @@ python -m dex_agent_bench.yam_agent_trial --task-dir $ROBOCURVE_ROOT/benchmark-t
   --hand sharpa --tactile force --timeout 5400 --model gpt-6.3-astra --backend codex
 ```
 
-For a DexVerse task, point `--task-dir` at `tasks_dexverse/<task>`, add `--sim-time 60` and set `DEXICL_DV_LAYOUT` to
+For a DexVerse task, point `--task-dir` at `tasks_dexverse/<task>`, add `--sim-time 60` and set `DEXBENCH_DV_LAYOUT` to
 3, 7, 11, 15 or 19. Use `--backend claude` for models that run in Claude Code.
 
 **A model's full pass** (120 runs) goes through a queue. `scripts/bench/bench_enqueue_runs.sh` fills it, and

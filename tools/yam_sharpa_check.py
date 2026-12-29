@@ -1,4 +1,4 @@
-"""No-GPU check of the YAM + Sharpa Wave backend: dex_agent_bench/yam_server.py in stub mode with DEXICL_YAM_HAND=sharpa, driven
+"""No-GPU check of the YAM + Sharpa Wave backend: dex_agent_bench/yam_server.py in stub mode with DEXBENCH_YAM_HAND=sharpa, driven
 through clients/yam_sharpa/robot.py, plus the self-test path. Needs data/yam_sharpa/yam_sharpa_<side>.urdf
 (tools/yam_sharpa_urdf.py) and the Isaac environment's Python for the server (Isaac Sim is not started).
 
@@ -16,9 +16,9 @@ from dex_agent_bench import yam_agent_trial as YT
 
 def server(task_dir, out, extra):
     token, key = secrets.token_hex(8), secrets.token_hex(8)
-    env = {**os.environ, "DEXICL_TRIAL_DIR": str(out), "DEXICL_INSTRUCTION": "check", "DEXICL_EPISODE_SIM_TIME": "40", "DEXICL_AGENT_TOKEN": token,
-           "DEXICL_RUNNER_KEY": key, "DEXICL_YAM_STUB": "1", "DEXICL_YAM_DEPTH": "1", "DEXICL_YAM_TASK": str(task_dir / "task.py"),
-           "DEXICL_YAM_HAND": "sharpa", "DEXICL_YAM_SHARPA_DIR": str(ROOT / "data" / "yam_sharpa"), **extra}
+    env = {**os.environ, "DEXBENCH_TRIAL_DIR": str(out), "DEXBENCH_INSTRUCTION": "check", "DEXBENCH_EPISODE_SIM_TIME": "40", "DEXBENCH_AGENT_TOKEN": token,
+           "DEXBENCH_RUNNER_KEY": key, "DEXBENCH_YAM_STUB": "1", "DEXBENCH_YAM_DEPTH": "1", "DEXBENCH_YAM_TASK": str(task_dir / "task.py"),
+           "DEXBENCH_YAM_HAND": "sharpa", "DEXBENCH_YAM_SHARPA_DIR": str(ROOT / "data" / "yam_sharpa"), **extra}
     for k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
         env.pop(k, None)
     srv, port, _ = YT.start_server(out, env, wait_s=120)
@@ -97,7 +97,7 @@ def main(task_dir):
     assert len([e for e in log if "cmd" in e][0]["cmd"]) == 56
     # 2. the self-test path
     out2 = tmp / "selftest"; out2.mkdir()
-    srv, port, token, key = server(task_dir, out2, {"DEXICL_YAM_ALLOW_DEMO": "1"})
+    srv, port, token, key = server(task_dir, out2, {"DEXBENCH_YAM_ALLOW_DEMO": "1"})
     try:
         r = Robot(port=port, token=token)
         a = r._call({"op": "selftest", "key": key})

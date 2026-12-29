@@ -7,7 +7,7 @@ of the bases and 15 to 25 cm right of the midline and cannot be moved. Nothing e
 # Port of DexVerse's Dexverse-InsertPen-v0 (github.com/ycyao216/DexVerse, BSD-3-Clause, revision 30cc673;
 # tasks/config/contact_rich/insertpen_cfg.py). Same object files, scale, masses and success test. The whole source scene
 # is shifted by one fixed offset (scripts/tasks/dexverse_convert.py) and both objects start where they started in one of the 20
-# human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
+# human teleop demos of that task: DEXBENCH_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
 #
 # Object files: the source does not load model_pen_0.usd / model_pen_holder001_0.usd directly but the copies that
 # prepare_insertion_usd() caches next to them (synthesis_insertion_assets.py:57-88; insertpen_cfg.py:50-54). Both caches
@@ -49,7 +49,7 @@ SUCCESS_Z = -0.03              # and that end more than 3 cm below the rim (worl
 SUCCESS_HOLD_S = 0.15  # 3 steps at 20 Hz. The source environment ends on the first passing step; its demo recorder asked for 10 steps in a row at 60 Hz (0.167 s)
 
 LAYOUTS = json.loads((pathlib.Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 
 OBJECTS = [
     usd("pen", PEN_USD, pos=LAYOUT["pen"]["pos"], quat_xyzw=LAYOUT["pen"]["quat_xyzw"], scale=ASSET_SCALE, mass=PEN_MASS,

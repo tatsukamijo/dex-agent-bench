@@ -6,10 +6,10 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=120G
 #SBATCH --time=00:40:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/rax-gate-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/rax-gate-%j.out
 # Compute-node checks before any RAX session: the two sandboxes, the deployment, and one episode with no agent.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RAX=$SIM/third_party/rax; RAX_HOME=/scratch/tk3817/sim/rax
+SIM=/scratch/tk3817/sim/dex-agent-bench; RAX=$SIM/third_party/rax; RAX_HOME=/scratch/tk3817/sim/rax
 export PATH=$RAX_HOME/tools/codex/bin:$RAX_HOME/tools/env/bin:$PATH
 cd "$RAX" || exit 1; PY=$RAX/runtime/envs/host/bin/python
 if [ "${GATE_NO_GPU:-0}" = 1 ]; then  # sandbox checks only, on a CPU node: a stand-in GPU listing so the session can be configured

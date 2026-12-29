@@ -13,7 +13,7 @@ of the midline. It is only drawn: it does not move and nothing can touch it. Not
 # ported below with its fingertip forbidden zone (see README.md).
 # The bottle is the source's own USD file at the source's scale and mass. The whole source scene is shifted by one fixed
 # offset (scripts/tasks/dexverse_convert.py), and the bottle and the goal start where they were in one of the 20 human teleop
-# demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
+# demos of that task: DEXBENCH_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
 # The green ball is ours: the source's success_marker is spawned invisible (base_cfg.py SUCCESS_MARKER_CFG, visible=False).
 import json
 import os
@@ -40,7 +40,7 @@ MARKER_RADIUS = 0.02                    # drawn ball; ours (chosen equal to GOAL
 SUCCESS_HOLD_S = 0.15  # 3 steps at 20 Hz. The source environment ends on the first passing step; its demo recorder asked for 10 steps in a row at 60 Hz (0.167 s)
 
 LAYOUTS = json.loads((pathlib.Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 GOAL = np.array(LAYOUT["success_marker"]["pos"], float)     # fixed for the episode (the source marker is kinematic and never moves)
 
 OBJECTS = [

@@ -3,7 +3,7 @@
 # layouts) and one per Robocurve task list. Items whose runs all exist already are not added.
 #   scripts/bench/bench_enqueue.sh <queue name> <model> <tag> [backend=codex]
 set -euo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; Q=$SIM/runs/queue/${1:?queue name}; MODEL=${2:?model}; TAG=${3:?tag}; BACKEND=${4:-codex}
+SIM=/scratch/tk3817/sim/dex-agent-bench; Q=$SIM/runs/queue/${1:?queue name}; MODEL=${2:?model}; TAG=${3:?tag}; BACKEND=${4:-codex}
 mkdir -p "$Q"/{todo,claimed,done,failed}
 n=0
 for t in dv-stack-cube dv-insert-pen dv-open-faucet dv-hammer-strike dv-pour-can dv-push-t dv-grasp-bleach; do

@@ -7,7 +7,7 @@
 #SBATCH --mem=120G
 #SBATCH --time=02:00:00
 #SBATCH --no-requeue
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/yam-agent-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/yam-agent-%j.out
 # Safe to submit again: a task whose run finished is skipped, an unfinished one is moved to runs/interrupted and run afresh.
 # Zero-shot coding-agent trials on Robocurve benchmark tasks (dex_agent_bench.yam_agent_trial, Isaac Lab-Arena) on ONE GPU.
 # No requeue, nothing is resubmitted. Two modes (8th argument):
@@ -26,20 +26,20 @@
 # 2. All tasks are started, 45 s apart. 3. A task whose simulator never came up next to the others is run again on its
 #    own afterwards, one at a time, if the job has time left. A task whose agent session started is never run twice.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
 LIST=$(realpath "${1:?task list}"); TAG=${2:?tag}; MODEL=${3:-gpt-6-astra}; BACKEND=${4:-codex}; SEED=${5:-1}; WALL=${6:-3000}; GATE=${7:-}; MODE=${8:-par}; HAND=${9:-}; ONLY=${10:-}; TACT=${11:-}; EPIS=${12:-1}
 [ "$GATE" = - ] && GATE=""
 [ "$HAND" = - ] && HAND=""
 [ "$ONLY" = - ] && ONLY=""
 [ "$TACT" = - ] && TACT=""      # obs: fingertip forces in the observation; force: also fingertip force control (hands only)
 [ -f "$LIST" ] || { echo "GATE_FAIL no task list $LIST"; exit 1; }
-LIMIT_S=${DEXICL_LIMIT_S:-7200}; STAGGER_S=45      # DEXICL_LIMIT_S: the job's time limit in seconds, when it is submitted with another --time
+LIMIT_S=${DEXBENCH_LIMIT_S:-7200}; STAGGER_S=45      # DEXBENCH_LIMIT_S: the job's time limit in seconds, when it is submitted with another --time
 cd $SIM || exit 1; mkdir -p runs/slurm
 LOGS=$SIM/runs/slurm/yam-agent-${SLURM_JOB_ID:-local}; mkdir -p "$LOGS"
 export PATH=$HOME/.local/bin:$HOME/.pixi/envs/nodejs/bin:/share/apps/apptainer/bin:$PATH APPTAINER_CACHEDIR=/scratch/tk3817/.apptainer
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
-mkdir -p "$DEXICL_YAM_WS_ROOT"
+export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXBENCH_YAM_START_WAIT=900
+mkdir -p "$DEXBENCH_YAM_WS_ROOT"
 sims() {  # the simulator processes of this job (its process tree)
   local all mine=""
   all=$(pgrep -u "$USER" -f 'dex_agent_bench/[y]am_server.py') || return 0
@@ -58,7 +58,7 @@ cleanup() {  # no simulator left behind, no login file left in a workspace; only
     p=$(sims); [ -z "$p" ] && break
     kill -KILL $p 2>/dev/null; sleep 2
   done
-  find "$DEXICL_YAM_WS_ROOT" $SIM/runs/agent_trials/rc-*/"$TAG" $SIM/runs/agent_trials/rc-*/"${TAG}_demo" \( -name auth.json -o -name .credentials.json \) -path '*home*' -delete 2>/dev/null
+  find "$DEXBENCH_YAM_WS_ROOT" $SIM/runs/agent_trials/rc-*/"$TAG" $SIM/runs/agent_trials/rc-*/"${TAG}_demo" \( -name auth.json -o -name .credentials.json \) -path '*home*' -delete 2>/dev/null
   return 0
 }
 trap cleanup EXIT
@@ -103,7 +103,7 @@ fi
 if [ -n "$GATE" ]; then T0=$GATE; TF0=task.py; W0=""; else read -r T0 TF0 W0 < <(grep -v '^\s*$' "$LIST" | head -1); TF0=${TF0:-task.py}; W0=${W0:-}; fi
 DEPTH_ARG=""
 G=$SIM/runs/agent_trials/rc-$T0/${TAG}_demo/s$SEED
-[ -n "${DEXICL_GATE_ROOT:-}" ] && G=$DEXICL_GATE_ROOT/rc-$T0/s$SEED      # worker mode: a gate folder of this job alone
+[ -n "${DEXBENCH_GATE_ROOT:-}" ] && G=$DEXBENCH_GATE_ROOT/rc-$T0/s$SEED      # worker mode: a gate folder of this job alone
 echo "== gate: $([ -n "$TACT" ] && echo "force test ($TACT) with $HAND hands in the scene" || { [ -n "$HAND" ] && echo "self-test with $HAND hands in the scene" || echo "scripted demo"; }) of $T0 with depth  $(date +%T)"
 rm -rf "$G"; trial "$T0" "$TF0" "$W0" "$G" --demo; cleanup
 if [ ! -f "$G/result.json" ]; then
@@ -186,7 +186,7 @@ if [ "$MODE" = seq ]; then
 fi
 PAR_WALL=$(( LIMIT_S - SECONDS - N * STAGGER_S - 3 * START_S - 420 ))     # what is left after staggered, slower start-ups and shutdown
 [ "$PAR_WALL" -gt "$WALL" ] && PAR_WALL=$WALL
-[ -n "${DEXICL_FIXED_WALL:-}" ] && PAR_WALL=$WALL      # worker mode: the session limit never shrinks; a run cut off by the job is run again
+[ -n "${DEXBENCH_FIXED_WALL:-}" ] && PAR_WALL=$WALL      # worker mode: the session limit never shrinks; a run cut off by the job is run again
 if [ "$PAR_WALL" -lt 600 ]; then echo "GATE_FAIL only $PAR_WALL s per task would be left"; exit 1; fi
 echo "== starting $N tasks in parallel, $STAGGER_S s apart, $PAR_WALL s of wall-clock each  $(date +%T)"
 for i in "${!TASKS[@]}"; do

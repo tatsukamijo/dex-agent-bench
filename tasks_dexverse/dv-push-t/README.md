@@ -11,7 +11,7 @@ Task code: BSD-3-Clause (github.com/ycyao216/DexVerse, revision 30cc673); the ta
   (`dexverse_authored/push_t/tee.usda`, `tee_goal_2d.usda`) loaded through `../dvkit.py`; the success test is copied
   from the source.
 - `layouts.json`: where the tee (`object`) and the goal outline (`goal_tee`) start in each of the 20 demos, in our
-  world frame. `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
+  world frame. `DEXBENCH_DV_LAYOUT=k` starts the task from demo k's layout.
 - `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`), with the recorded tee
   and goal poses. `demos/index.json`: source episode, length and reachable share of every demo.
 

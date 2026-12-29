@@ -5,17 +5,17 @@ done or give_up or the task's step limit is used up). Run as a script with the P
 Isaac Lab-Arena environment that has `yam_arena` installed (github.com/kairosiann/yam-isaac-lab-arena); it imports
 nothing else from this repository:
 
-    DEXICL_YAM_TASK=<task.py> DEXICL_TRIAL_DIR=<dir> DEXICL_AGENT_TOKEN=<token> python dex_agent_bench/yam_server.py --port 0
+    DEXBENCH_YAM_TASK=<task.py> DEXBENCH_TRIAL_DIR=<dir> DEXBENCH_AGENT_TOKEN=<token> python dex_agent_bench/yam_server.py --port 0
 
 Every control tick goes through yam_arena's own YamArenaEmbodiment.step(), so a task is scored by its task file exactly
 as `inspect-robots run --scorer task_score` scores it: the episode ends with 1.0 at the first tick where the file's
 success() has held for its SUCCESS_HOLD_S, and otherwise the result is the file's score() (at the end, or the best
 reached if the file says SCORE_OVER = "best").
 
-Environment: DEXICL_YAM_TASK (task file), DEXICL_INSTRUCTION, DEXICL_SEED, DEXICL_EPISODE_SIM_TIME (s, the task's step
-limit / 20), DEXICL_YAM_JITTER (m, default: the adapter's 0.03), DEXICL_YAM_DEPTH (1: also render depth), DEXICL_RUNNER_KEY
-(for finalize, demo and selftest), DEXICL_YAM_STUB (1: no simulator, kinematics only; for tools/yam_server_check.py),
-DEXICL_YAM_HAND (sharpa: each arm carries a Sharpa Wave hand instead of its gripper, see yam_sharpa.py next to this file).
+Environment: DEXBENCH_YAM_TASK (task file), DEXBENCH_INSTRUCTION, DEXBENCH_SEED, DEXBENCH_EPISODE_SIM_TIME (s, the task's step
+limit / 20), DEXBENCH_YAM_JITTER (m, default: the adapter's 0.03), DEXBENCH_YAM_DEPTH (1: also render depth), DEXBENCH_RUNNER_KEY
+(for finalize, demo and selftest), DEXBENCH_YAM_STUB (1: no simulator, kinematics only; for tools/yam_server_check.py),
+DEXBENCH_YAM_HAND (sharpa: each arm carries a Sharpa Wave hand instead of its gripper, see yam_sharpa.py next to this file).
 Prints "ROBOT ready on 127.0.0.1:<port>" once the simulator has started and the scene is reset.
 """
 import argparse, io, json, os, sys, time, traceback
@@ -29,7 +29,7 @@ DT = 1.0 / CONTROL_HZ
 MAX_COMMAND_S = 10.0
 DONE_HOLD_S = 3.0                 # before a done / give_up is scored the pose is held this long (within the step limit),
                                   # or 1 s longer than the task file's SUCCESS_HOLD_S if that is more
-RENDER_H, RENDER_W = (int(v) for v in os.environ.get("DEXICL_YAM_RENDER_HW", "360x640").split("x"))     # the adapter's own camera resolution (override: scene renders for scripts/genvid_*)
+RENDER_H, RENDER_W = (int(v) for v in os.environ.get("DEXBENCH_YAM_RENDER_HW", "360x640").split("x"))     # the adapter's own camera resolution (override: scene renders for scripts/genvid_*)
 CAMERAS = ("top_cam", "left_cam", "right_cam")
 SIDES = ("left", "right")
 READY = [0.0, 1.0, 1.0, -0.6, 0.0, 0.0]
@@ -81,7 +81,7 @@ class IsaacSim:
         self.H = _hand_module(hand)
         if self.H:
             self.H.install(_patch_on_import)
-        self.hd = os.environ.get("DEXICL_YAM_HD_VIDEO") == "1"
+        self.hd = os.environ.get("DEXBENCH_YAM_HD_VIDEO") == "1"
         if self.hd:
             _patch_on_import("yam_arena.embodiment", _add_record_cam)
         if depth:
@@ -238,7 +238,7 @@ def _hand_module(hand):
     if not hand:
         return None
     if hand != "sharpa":
-        raise ValueError(f"DEXICL_YAM_HAND={hand!r}: only 'sharpa' is known")
+        raise ValueError(f"DEXBENCH_YAM_HAND={hand!r}: only 'sharpa' is known")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import yam_sharpa
     return yam_sharpa
@@ -256,7 +256,7 @@ def _tolerant_asset_fix():
     service, and when the service is down (HTTP 504 on 2026-12-02) the whole scene import fails, although the task uses
     none of those assets. Here an asset whose path cannot be read is left as it is."""
     fix = sys.modules.get("arena_assets_fix")
-    if fix is None or getattr(fix, "_dexicl_tolerant", False):
+    if fix is None or getattr(fix, "_bench_tolerant", False):
         return
 
     def patch_registry(registry_cls):
@@ -272,10 +272,10 @@ def _tolerant_asset_fix():
         if skipped:
             print(f"[yam_server] arena_assets_fix: {len(skipped)} library assets left untouched, their path could not be read: {skipped[:8]}", flush=True)
         return changed
-    fix.patch_registry, fix._dexicl_tolerant = patch_registry, True
+    fix.patch_registry, fix._bench_tolerant = patch_registry, True
 
 
-REC_W, REC_H = 1920, 1080                       # the recording-only camera of DEXICL_YAM_HD_VIDEO=1 (the agent never gets it)
+REC_W, REC_H = 1920, 1080                       # the recording-only camera of DEXBENCH_YAM_HD_VIDEO=1 (the agent never gets it)
 REC_EYE, REC_LOOKAT = (1.25, -0.75, 1.35), (0.18, 0.0, 0.8)      # yam_arena's window view: in front of the table, to the right of the arms
 
 
@@ -400,17 +400,17 @@ class StubSim:
 class Server:
     def __init__(self):
         e = os.environ
-        self.dir = Path(e["DEXICL_TRIAL_DIR"]); self.dir.mkdir(parents=True, exist_ok=True)
-        self.instruction = e.get("DEXICL_INSTRUCTION", "")
-        self.seed = int(e.get("DEXICL_SEED", "1"))
-        self.limit = float(e.get("DEXICL_EPISODE_SIM_TIME", "45"))
-        self.key = e.get("DEXICL_RUNNER_KEY", "")
-        self.allow_demo = e.get("DEXICL_YAM_ALLOW_DEMO") == "1"
-        depth = e.get("DEXICL_YAM_DEPTH", "0") == "1"
-        jitter = e.get("DEXICL_YAM_JITTER")
-        cls = StubSim if e.get("DEXICL_YAM_STUB") == "1" else IsaacSim
-        self.hand = e.get("DEXICL_YAM_HAND") or None
-        self.sim = cls(e.get("DEXICL_YAM_TASK"), self.instruction, jitter, depth, self.hand)
+        self.dir = Path(e["DEXBENCH_TRIAL_DIR"]); self.dir.mkdir(parents=True, exist_ok=True)
+        self.instruction = e.get("DEXBENCH_INSTRUCTION", "")
+        self.seed = int(e.get("DEXBENCH_SEED", "1"))
+        self.limit = float(e.get("DEXBENCH_EPISODE_SIM_TIME", "45"))
+        self.key = e.get("DEXBENCH_RUNNER_KEY", "")
+        self.allow_demo = e.get("DEXBENCH_YAM_ALLOW_DEMO") == "1"
+        depth = e.get("DEXBENCH_YAM_DEPTH", "0") == "1"
+        jitter = e.get("DEXBENCH_YAM_JITTER")
+        cls = StubSim if e.get("DEXBENCH_YAM_STUB") == "1" else IsaacSim
+        self.hand = e.get("DEXBENCH_YAM_HAND") or None
+        self.sim = cls(e.get("DEXBENCH_YAM_TASK"), self.instruction, jitter, depth, self.hand)
         from yam_arena import ik
         self.ik, self.H, self.W = ik, self.sim.H, self.sim.W
         self.tac = getattr(self.sim, "tac", None)
@@ -422,7 +422,7 @@ class Server:
         hold = getattr(self.sim.task, "success_hold_s", 1.0) if self.sim.task is not None else 1.0
         self.done_hold = max(DONE_HOLD_S, float(hold) + 1.0)     # long enough for the task file's success to register
         self.terminated = None
-        self.n_ep = max(1, int(e.get("DEXICL_YAM_EPISODES", "1")))      # episodes of one session, each from the same starting scene
+        self.n_ep = max(1, int(e.get("DEXBENCH_YAM_EPISODES", "1")))      # episodes of one session, each from the same starting scene
         self.ep, self.ep_results, self.ep_wall0 = 1, [], None
         self.obs = self.sim.reset(self.seed)
         self.calibration = self.sim.calibrate_quat_order(self.obs)
@@ -435,7 +435,7 @@ class Server:
         self.video, self.video_hd, self.frames = None, None, 0
         self._frame()
         self.rec = None
-        if e.get("DEXICL_YAM_PCP_RECORD") == "1":             # the run as a Pixel Code Policy demonstration (yam_pcp.py): pcp_record.npz
+        if e.get("DEXBENCH_YAM_PCP_RECORD") == "1":             # the run as a Pixel Code Policy demonstration (yam_pcp.py): pcp_record.npz
             import yam_pcp
             self.rec = yam_pcp.Recorder(self)
         from PIL import Image
@@ -935,7 +935,7 @@ class Server:
     def forcetest(self, key):
         """Runner only, hands with touch sensing: no forces in free air (also during a fast arm motion); an index
         finger pressed on the table reads a force that points up, and how that force grows with the commanded joint
-        angle; with the force loop, steps of force on the table (for each integral gain in DEXICL_YAM_FORCE_SWEEP),
+        angle; with the force loop, steps of force on the table (for each integral gain in DEXBENCH_YAM_FORCE_SWEEP),
         release, and a five-finger force close in free air followed by a release. Ends the episode."""
         if not self.allow_demo or not self.key or key != self.key:
             return {"error": "not permitted"}
@@ -1039,7 +1039,7 @@ class Server:
             if self.tac == "force" and press["contact"]:
                 tr = self.H.tracker(side)
                 base_ki = tr.p["k_i"]
-                sweep = [float(v) for v in (os.environ.get("DEXICL_YAM_FORCE_SWEEP") or str(base_ki)).replace(";", ",").split(",")]
+                sweep = [float(v) for v in (os.environ.get("DEXBENCH_YAM_FORCE_SWEEP") or str(base_ki)).replace(";", ",").split(",")]
                 rep["steps"] = {}
                 for ki in sweep:
                     tr.p["k_i"] = ki
@@ -1189,7 +1189,7 @@ def main():
     import queue, threading
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=0)
     a = ap.parse_args()
-    token = os.environ["DEXICL_AGENT_TOKEN"]
+    token = os.environ["DEXBENCH_AGENT_TOKEN"]
     srv = Server()
     work = queue.Queue()                                         # (request, where the answer goes)
 

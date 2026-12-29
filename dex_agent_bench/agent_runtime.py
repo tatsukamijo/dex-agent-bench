@@ -9,9 +9,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPS_DIR = ROOT / "clients" / "_deps"                                    # numpy and pillow for the container's python
-SIF = Path(os.environ.get("DEXICL_SIF", "/scratch/tk3817/sim/containers/python311.sif"))
-CLAUDE_BIN = Path(os.environ.get("DEXICL_CLAUDE_BIN", Path.home() / ".local/bin/claude")).resolve()
-CODEX_BIN_DIR = Path(os.environ.get("DEXICL_CODEX_BIN_DIR", "/scratch/tk3817/sim/rax/tools/codex-0.180.0/bin"))   # static musl `codex` + helpers
+SIF = Path(os.environ.get("DEXBENCH_SIF", "/scratch/tk3817/sim/containers/python311.sif"))
+CLAUDE_BIN = Path(os.environ.get("DEXBENCH_CLAUDE_BIN", Path.home() / ".local/bin/claude")).resolve()
+CODEX_BIN_DIR = Path(os.environ.get("DEXBENCH_CODEX_BIN_DIR", "/scratch/tk3817/sim/rax/tools/codex-0.180.0/bin"))   # static musl `codex` + helpers
 CODEX_DISABLED_FEATURES = ("browser_use", "browser_use_external", "computer_use", "image_generation", "multi_agent", "plugins", "apps",
                            "skill_search", "in_app_local_automation")   # the agent gets the shell and the workspace only
 CLAUDE_TOOLS = "Bash,Read,Write,Edit,Glob,Grep"                          # no web tools, no subagents (the Codex run has them off too)

@@ -9,7 +9,7 @@ success test in `tasks/mdp/utils.py` `factory_insert_success_mask`).
 - `task.py`, `task.json`: the task for our simulator (objects from the source's USD files through `../dvkit.py`,
   success test copied from the source).
 - `layouts.json`: where the pen and the holder start in each of the 20 demos, in our world frame.
-  `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
+  `DEXBENCH_DV_LAYOUT=k` starts the task from demo k's layout.
 - `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`): right tool point pose,
   22 finger joints (measured and commanded), fingertip points, arm joints by inverse kinematics, pen and holder poses.
 - `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/tasks/dv_demo_replay.sbatch`.

@@ -1,7 +1,7 @@
 """Host-side owner of one YAM + Sharpa simulator subprocess (stdlib + msgpack + numpy only).
 
 The subprocess runs ``python -m services.yam.server`` with the Isaac Lab-Arena environment's Python,
-entered through dex_icl_vlm's own setup line (``YAM_ENV_SETUP``); this module never imports Isaac
+entered through dex-agent-bench's own setup line (``YAM_ENV_SETUP``); this module never imports Isaac
 Sim. Each episode is a fresh process, as in the harness's other backends. Adapted from
 services/dexjoco/process.py.
 """

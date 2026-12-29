@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=96G
 #SBATCH --time=02:00:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/qwen-sif-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/qwen-sif-%j.out
 # Builds the vLLM container for Qwen4; unpacking needs a node-local disk (the shared one rejects xattr calls).
 set -uo pipefail
 M=/scratch/tk3817/models; SIF=$M/vllm-qwen4.sif; D=$M/Qwen4-35B-A3B

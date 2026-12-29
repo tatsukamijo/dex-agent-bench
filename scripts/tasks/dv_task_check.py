@@ -25,7 +25,7 @@ def main(task, demos=None):
         k = e["demo"]
         if demos and k not in demos:
             continue
-        os.environ["DEXICL_DV_LAYOUT"] = str(k)
+        os.environ["DEXBENCH_DV_LAYOUT"] = str(k)
         t = TF.load(d0 / "task.py")
         z = np.load(d0 / "demos" / f"demo_{k:02d}.npz")
         order = getattr(t.module, "JOINT_ORDER", {})

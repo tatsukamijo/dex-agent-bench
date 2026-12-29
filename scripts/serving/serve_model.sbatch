@@ -7,11 +7,11 @@
 #SBATCH --mem=140G
 #SBATCH --time=02:00:00
 #SBATCH --no-requeue
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/serve-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/serve-%j.out
 # Serves Qwen4-35B-A3B with vLLM on one H200. While it answers, runs/serve/<name>.json holds its address and key (mode 600).
 #   sbatch --comment=preemption=yes scripts/serving/serve_model.sbatch [queue]     with a queue: ends once no run of that queue has been in progress for 12 minutes
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; M=/scratch/tk3817/models; NAME=qwen4-35b-a3b; W=$M/Qwen4-35B-A3B
+SIM=/scratch/tk3817/sim/dex-agent-bench; M=/scratch/tk3817/models; NAME=qwen4-35b-a3b; W=$M/Qwen4-35B-A3B
 export PATH=/share/apps/apptainer/bin:$PATH; umask 077
 R=$SIM/runs/serve; mkdir -p $R $M/cache; F=$R/$NAME.json; LOG=$SIM/runs/slurm/serve-$SLURM_JOB_ID.vllm.log
 PORT=$(( 20000 + SLURM_JOB_ID % 20000 )); KEY=$(python3 -c 'import secrets; print(secrets.token_hex(24))')

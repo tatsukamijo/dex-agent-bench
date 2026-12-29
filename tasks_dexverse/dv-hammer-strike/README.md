@@ -8,7 +8,7 @@ success in `tasks/mdp/terminations.py` `hammer_strike_success`).
 
 - `task.py`, `task.json`: the task for our simulator. Objects keep the source scene's names: `object` (the hammer),
   `hammer_stand`, `hammer_target` (the block with the nail; joint `nail_prismatic`, positive = driven in).
-- `layouts.json`: where the three objects start in each of the 20 demos, in our world frame. `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
+- `layouts.json`: where the three objects start in each of the 20 demos, in our world frame. `DEXBENCH_DV_LAYOUT=k` starts the task from demo k's layout.
 - `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`), including the recorded
   poses of the three objects and the nail joint (`obj_hammer_target_joints`).
 - `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands. `demos/index.json`: source episode, length and reachable share of every demo, and the scene shift (`scene_shift_m`).

@@ -4,7 +4,7 @@ The agent gets the task's instruction, a bundle of retrieved human clips (frames
 same motion mapped to the robot hand's 22 joints: runs/human_prior/<task>, built from VITRA-1M) and the robot client a
 live agent gets (README + robot.py, to write against). It has no robot server and no simulator: nothing it writes is
 run on the robot here. What it leaves in /workspace/human_video_skills is later put into a live agent's workspace
-(dex_agent_bench.yam_agent_trial, DEXICL_YAM_SEED_DIR).
+(dex_agent_bench.yam_agent_trial, DEXBENCH_YAM_SEED_DIR).
 
     python -m experiments.human_video.hv_writer --task-dir tasks_dexverse/<task> --clips runs/human_prior/<task> --out <run folder> [--model gpt-6-astra] [--effort medium] [--timeout 3600]
 """
@@ -15,7 +15,7 @@ from dex_agent_bench import agent_runtime as RT
 from dex_agent_bench.yam_agent_trial import build_client
 
 ROOT = Path(__file__).resolve().parents[2]
-WS_ROOT = Path(os.environ.get("DEXICL_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))
+WS_ROOT = Path(os.environ.get("DEXBENCH_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))
 
 PROMPT = """You are preparing hand-control code for a robot, from videos of people.
 

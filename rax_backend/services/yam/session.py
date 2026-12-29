@@ -1,6 +1,6 @@
 """One YAM + Sharpa episode inside the simulator process (runs in the Isaac Lab-Arena environment).
 
-dex_icl_vlm's own robot server (dex_agent_bench/yam_server.py ``Server``) owns the simulator, the reset to
+dex-agent-bench's own robot server (dex_agent_bench/yam_server.py ``Server``) owns the simulator, the reset to
 the layout, every control tick, the task file's scoring and the run folder (rollout.mp4,
 steps.jsonl, result.json), exactly as in that repository's other runs: same scene, arms, hands,
 cameras, gains, 20 Hz control. This session adds the harness contract around it: identity-checked
@@ -65,14 +65,14 @@ class YamSession:
         root = T.repo_root()
         sys.path.insert(0, str(root / "dex_agent_bench"))          # yam_server.py imports its neighbours by name
         os.environ.update({
-            "DEXICL_TRIAL_DIR": str(self.output / "trial"), "DEXICL_SEED": "1",
-            "DEXICL_INSTRUCTION": self.info["instruction"],
-            "DEXICL_EPISODE_SIM_TIME": str(self.step_limit / T.CONTROL_HZ),
-            "DEXICL_YAM_TASK": self.info["task_file"], "DEXICL_YAM_DEPTH": "1" if self.include_depth else "0",
-            "DEXICL_YAM_HAND": "sharpa", "DEXICL_YAM_EPISODES": "1",
-            "DEXICL_DV_LAYOUT": str(self.layout["dv_layout"])})
-        os.environ.setdefault("DEXICL_YAM_SHARPA_DIR", str(root / "data" / "yam_sharpa"))
-        for name in ("DEXICL_YAM_TACTILE", "DEXICL_YAM_ALLOW_DEMO", "DEXICL_YAM_PCP_RECORD", "DEXICL_RUNNER_KEY"):
+            "DEXBENCH_TRIAL_DIR": str(self.output / "trial"), "DEXBENCH_SEED": "1",
+            "DEXBENCH_INSTRUCTION": self.info["instruction"],
+            "DEXBENCH_EPISODE_SIM_TIME": str(self.step_limit / T.CONTROL_HZ),
+            "DEXBENCH_YAM_TASK": self.info["task_file"], "DEXBENCH_YAM_DEPTH": "1" if self.include_depth else "0",
+            "DEXBENCH_YAM_HAND": "sharpa", "DEXBENCH_YAM_EPISODES": "1",
+            "DEXBENCH_DV_LAYOUT": str(self.layout["dv_layout"])})
+        os.environ.setdefault("DEXBENCH_YAM_SHARPA_DIR", str(root / "data" / "yam_sharpa"))
+        for name in ("DEXBENCH_YAM_TACTILE", "DEXBENCH_YAM_ALLOW_DEMO", "DEXBENCH_YAM_PCP_RECORD", "DEXBENCH_RUNNER_KEY"):
             os.environ.pop(name, None)
         import yam_pcp
         import yam_server
@@ -283,7 +283,7 @@ class YamSession:
             "complete": complete, "valid_for_success_rate": eligible,
             "native_success": self.success if eligible else None,
             # Binary scoring, as the harness's DexJoCo backend: the task file's graded score stays in
-            # the run folder's result.json (trial/) for the dex_icl_vlm dashboard.
+            # the run folder's result.json (trial/) for the dex-agent-bench dashboard.
             "native_score": None if self.invalid_reason else (1.0 if self.success else 0.0),
             "valid_for_score": not self.invalid_reason, "score_source": "yam_task_success",
             "invalid_reason": self.invalid_reason, "status": "native_completed" if eligible else "incomplete",

@@ -10,7 +10,7 @@ Nothing else is on the table.
 # tasks/mdp/utils.py push_t_overlap_ratio). Objects are the source's own USD files at scale 1 with the source's mass and
 # kinematic / collision flags. The source sets no physics material on the tee (or its table), so the tee gets Isaac Lab's
 # default (static 0.5, dynamic 0.5). The whole source scene is shifted by one fixed offset (scripts/tasks/dexverse_convert.py);
-# tee and goal start where they were in one of the 20 human teleop demos of the task: DEXICL_DV_LAYOUT (0..19, default 0)
+# tee and goal start where they were in one of the 20 human teleop demos of the task: DEXBENCH_DV_LAYOUT (0..19, default 0)
 # picks which; demos/demo_NN.* is that demo. See README.md for what differs from the source.
 import json
 import math
@@ -38,7 +38,7 @@ COM_Y = 0.0375                       # m: the long bar's centre is at y = -COM_Y
 SUCCESS_HOLD_S = 0.15  # 3 steps at 20 Hz. The source environment ends on the first passing step; its demo recorder asked for 10 steps in a row at 60 Hz (0.167 s)
 
 LAYOUTS = json.loads((Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 
 OBJECTS = [
     usd("object", TEE_USD, pos=LAYOUT["object"]["pos"], quat_xyzw=LAYOUT["object"]["quat_xyzw"], mass=TEE_MASS, friction=TEE_FRICTION,

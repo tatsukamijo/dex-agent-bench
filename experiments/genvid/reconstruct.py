@@ -20,7 +20,7 @@ from typing import List
 import numpy as np
 import typer
 
-SIM = Path(os.environ.get("DEXICL_SIM", "/scratch/tk3817/sim/dex_icl_vlm"))
+SIM = Path(os.environ.get("DEXBENCH_SIM", "/scratch/tk3817/sim/dex-agent-bench"))
 VITRA_REPO = Path(os.environ.get("VITRA_REPO", "/scratch/tk3817/vitra/repo"))
 app = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
 

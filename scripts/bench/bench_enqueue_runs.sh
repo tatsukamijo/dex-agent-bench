@@ -3,7 +3,7 @@
 #   scripts/bench/bench_enqueue_runs.sh <queue name> <model> <tag> [backend=codex] [only: dv|rc|<task name>|-] [Robocurve repeats=5]
 # Robocurve repeat k > 1 goes to the folder of tag <tag>_r<k>.
 set -euo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; Q=$SIM/runs/queue/${1:?queue name}; MODEL=${2:?model}; TAG=${3:?tag}; BACKEND=${4:-codex}; ONLY=${5:-}; REP=${6:-5}; [ "$ONLY" = - ] && ONLY=""
+SIM=/scratch/tk3817/sim/dex-agent-bench; Q=$SIM/runs/queue/${1:?queue name}; MODEL=${2:?model}; TAG=${3:?tag}; BACKEND=${4:-codex}; ONLY=${5:-}; REP=${6:-5}; [ "$ONLY" = - ] && ONLY=""
 mkdir -p "$Q"/{todo,claimed,done,failed}; n=0
 held() { [ -n "$(ls "$Q/claimed/$1".* "$Q/claimed/full-$1".* "$Q/todo/full-$1" 2>/dev/null)" ]; }   # in progress or waiting again
 for t in dv-stack-cube dv-insert-pen dv-open-faucet dv-hammer-strike dv-pour-can dv-push-t dv-grasp-bleach; do

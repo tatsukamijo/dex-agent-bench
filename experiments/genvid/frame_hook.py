@@ -1,6 +1,6 @@
-# Replay hook (DEXICL_YAM_REPLAY_DIAG): render the task's start scene WITHOUT the robot from the head camera and save it
+# Replay hook (DEXBENCH_YAM_REPLAY_DIAG): render the task's start scene WITHOUT the robot from the head camera and save it
 # with the camera calibration and the object poses, as the first frame for a video generation model.
-# Output: $GENVID_OUT/{frame.png, scene.json}.  Used by experiments/genvid/frames.sbatch with DEXICL_YAM_RENDER_HW=720x1280.
+# Output: $GENVID_OUT/{frame.png, scene.json}.  Used by experiments/genvid/frames.sbatch with DEXBENCH_YAM_RENDER_HW=720x1280.
 import json, os, sys, traceback
 import numpy as np
 from pathlib import Path
@@ -32,7 +32,7 @@ def tick(server):
             st = dv._state(server.sim.emb._env, sp)
             objs[n] = {"pos": np.round(st.pos, 5).tolist(), "quat_xyzw": np.round(st.quat_xyzw, 5).tolist()}
         scene = {"size": [int(img.shape[1]), int(img.shape[0])], "intrinsics": server.sim.camera_intrinsics()["top_cam"], "pose": server.sim.camera_poses()["top_cam"],
-                 "table_top": float(server.sim.task.table_top), "objects": objs, "layout": os.environ.get("DEXICL_DV_LAYOUT"), "sim_cameras": server.sim.simulator_cameras().get("top_cam")}
+                 "table_top": float(server.sim.task.table_top), "objects": objs, "layout": os.environ.get("DEXBENCH_DV_LAYOUT"), "sim_cameras": server.sim.simulator_cameras().get("top_cam")}
         (_out / "scene.json").write_text(json.dumps(scene, indent=1))
         print("GENVID saved", str(_out), img.shape, flush=True)
     except Exception:

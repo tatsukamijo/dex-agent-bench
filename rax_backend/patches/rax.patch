@@ -37,7 +37,7 @@ index 29b25f7..c4bb7d8 100644
      'dexjoco_rotation_math', 'dexjoco_preview_describe', 'dexjoco_preview_run',
  })
  
-+# dex_icl_vlm's robot (two I2RT YAM arms with Sharpa Wave hands, Isaac Lab-Arena): the DexJoCo
++# dex-agent-bench's robot (two I2RT YAM arms with Sharpa Wave hands, Isaac Lab-Arena): the DexJoCo
 +# tools one for one, without the robot-only preview (services/yam, an overlay kept outside this tree).
 +YAM_TOOLS = frozenset({
 +    'yam_status', 'yam_observe', 'yam_step', 'yam_hold', 'yam_pixel_to_position', 'yam_rotation_math',

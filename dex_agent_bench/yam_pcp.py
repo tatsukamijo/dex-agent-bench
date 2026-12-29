@@ -78,7 +78,7 @@ class Rows:
 
 
 class Recorder:
-    """DEXICL_YAM_PCP_RECORD=1: the run's observations and commands as pcp_record.npz in the run folder."""
+    """DEXBENCH_YAM_PCP_RECORD=1: the run's observations and commands as pcp_record.npz in the run folder."""
 
     def __init__(self, server):
         self.s, self.rows = server, Rows(server)

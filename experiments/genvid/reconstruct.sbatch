@@ -11,7 +11,7 @@
 #SBATCH --output=/scratch/tk3817/claude_tmp/genvid/logs/gv-recon-%j.out
 #   sbatch experiments/genvid/reconstruct.sbatch <clip> [<clip> ...]        e.g. L01_s0   (or: --missing = every clip without a recon.npz)
 #   STAGE=gpu|geom|all (default all); extra options pass through to reconstruct.py
-SIM=/scratch/tk3817/sim/dex_icl_vlm
+SIM=/scratch/tk3817/sim/dex-agent-bench
 export HF_HOME=/scratch/tk3817/.huggingface HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 export YOLO_CONFIG_DIR=/scratch/tk3817/claude_tmp/genvid/yolo MPLCONFIGDIR=/scratch/tk3817/claude_tmp/genvid/mpl MPLBACKEND=Agg
 mkdir -p $YOLO_CONFIG_DIR $MPLCONFIGDIR

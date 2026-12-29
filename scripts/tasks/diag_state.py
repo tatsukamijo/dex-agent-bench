@@ -1,5 +1,5 @@
 """Diagnostic for yam_server.replay on tasks whose scorer keeps a _STATE dict and an _update(objects): after every
-scoring step write the score, the scorer's flags and every object's position (DEXICL_DIAG_OUT, one JSON line per step)."""
+scoring step write the score, the scorer's flags and every object's position (DEXBENCH_DIAG_OUT, one JSON line per step)."""
 import gc, json, os, sys, types
 
 def _is(m):
@@ -11,7 +11,7 @@ def _is(m):
         return False
 mods = [m for m in list(sys.modules.values()) if _is(m)] or [o for o in gc.get_objects() if _is(o)]
 print(f"[diag] scorer modules found: {[getattr(m, '__name__', '?') for m in mods]}", flush=True)
-_out = open(os.environ["DEXICL_DIAG_OUT"], "w")
+_out = open(os.environ["DEXBENCH_DIAG_OUT"], "w")
 def _plain(v):
     if isinstance(v, (bool, int, float, str)) or v is None: return v
     try: return [round(float(x), 5) for x in v][:8]

@@ -5,22 +5,22 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
 #SBATCH --time=06:00:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/pcp-write-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/pcp-write-%j.out
 # Pixel Code Policy, writing step: one offline coding-agent session (no GPU, no simulator) that writes a policy from
 # demonstrations (experiments/pcp/pcp_writer.py).
 #   sbatch experiments/pcp/pcp_write.sbatch <task> <tag> "<training demo numbers>" [model=gpt-6-astra] [effort=xhigh] [session wall s=18000]
 # Builds runs/pcp/<task>/<tag>/train.zarr from the successful recordings among runs/pcp/<task>/demos/demo_NN, then runs
 # the session into runs/agent_trials/rc-<task>/<tag>_writer/s1 (the policy: its ws/candidate_1).
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; PCPD=/projects/work/yang-lab/users/tk3817/sim/pcp
+SIM=/scratch/tk3817/sim/dex-agent-bench; PCPD=/projects/work/yang-lab/users/tk3817/sim/pcp
 T=${1:?task}; TAG=${2:?tag}; TRAIN=${3:?training demos}; MODEL=${4:-gpt-6-astra}; EFFORT=${5:-xhigh}; WALL=${6:-18000}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:$HOME/.pixi/envs/nodejs/bin:/share/apps/apptainer/bin:$PATH APPTAINER_CACHEDIR=/scratch/tk3817/.apptainer
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local}
-mkdir -p "$DEXICL_YAM_WS_ROOT"
+export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local}
+mkdir -p "$DEXBENCH_YAM_WS_ROOT"
 O=$SIM/runs/pcp/$T/$TAG; mkdir -p "$O"
-trap 'find "$DEXICL_YAM_WS_ROOT" "$O" "$SIM/runs/agent_trials/rc-$T/${TAG}_writer" -name auth.json -path "*home*" -delete 2>/dev/null' EXIT
+trap 'find "$DEXBENCH_YAM_WS_ROOT" "$O" "$SIM/runs/agent_trials/rc-$T/${TAG}_writer" -name auth.json -path "*home*" -delete 2>/dev/null' EXIT
 code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://api.openai.com/v1/models || true)
 echo "host=$(hostname) task=$T tag=$TAG train=[$TRAIN] model=$MODEL effort=$EFFORT wall=$WALL | api.openai.com HTTP $code"
 [ "$code" != 401 ] && [ "$code" != 200 ] && { echo "FAIL the model API is not reachable from this node"; exit 1; }

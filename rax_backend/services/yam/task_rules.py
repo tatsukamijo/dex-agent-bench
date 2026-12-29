@@ -1,5 +1,5 @@
 """TASK.md text for the YAM + Sharpa tasks: the task's instruction, the episode limits and what
-success means. ``public`` is the only setting: the agent gets what every dex_icl_vlm agent gets,
+success means. ``public`` is the only setting: the agent gets what every dex-agent-bench agent gets,
 the task file's instruction, and nothing from the scorer.
 """
 

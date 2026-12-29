@@ -12,7 +12,7 @@ cannot be moved. Nothing else is on the table.
 # bowl failed it. In its place the can's top end must be above the bowl's rim. Scores from before this date used the
 # source's test.
 # The whole source scene is shifted by one fixed offset (scripts/tasks/dexverse_convert.py) and the can and bowl start where
-# they started in one of the 20 human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which;
+# they started in one of the 20 human teleop demos of that task: DEXBENCH_DV_LAYOUT (0..19, default 0) picks which;
 # demos/demo_NN.* is that demo.
 #
 # The source's goal object `success_marker` is a hidden prim (visible=False) at the bowl's xy, 0.2 m above the can's
@@ -55,7 +55,7 @@ POUR_GOAL_XY_THRESHOLD = 0.10                 # that point within this of the go
 SUCCESS_HOLD_S = 0.15  # 3 steps at 20 Hz. The source environment ends on the first passing step; its demo recorder asked for 10 steps in a row at 60 Hz (0.167 s)
 
 LAYOUTS = json.loads((pathlib.Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 
 GOAL_XY = np.asarray(LAYOUT["success_marker"]["pos"][:2], float)   # the bowl's centre (the bowl is placed under it)
 LIFT_Z = TABLE_Z + CAN_HALF_HEIGHT_EST + POUR_LIFT_HEIGHT           # 0.9975: the source's lift height (not required here)

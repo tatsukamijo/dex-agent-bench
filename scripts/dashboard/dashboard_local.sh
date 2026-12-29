@@ -3,7 +3,7 @@
 # usage: scripts/dashboard/dashboard_local.sh [--no-build]
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/../.." && pwd); OUT=$HERE/runs/dashboard; PORT=${DASH_PORT:-8765}
-REMOTE=/scratch/tk3817/sim/dex_icl_vlm
+REMOTE=/scratch/tk3817/sim/dex-agent-bench
 if [ "${1:-}" != --no-build ]; then
   /usr/bin/ssh torch-any "cd $REMOTE && PYTHONPATH=. /scratch/tk3817/vitra/.pixi/envs/sim/bin/python -m dex_agent_bench.dashboard --runs runs/agent_trials /scratch/tk3817/vitra/outputs/agent_trials | tail -1"
 fi

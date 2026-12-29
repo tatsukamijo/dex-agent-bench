@@ -7,7 +7,7 @@
 #SBATCH --mem=120G
 #SBATCH --time=02:00:00
 #SBATCH --no-requeue
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/bench-worker-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/bench-worker-%j.out
 # One GPU for up to two hours, working through a queue of trial items (scripts/bench/bench_enqueue.sh) one after another,
 # so the card is not given back after the first item. Needs MPS.
 #   sbatch --comment="preemption=yes;gpu_mps=yes" scripts/bench/bench_worker.sbatch <queue name> [seconds an item needs=2400]
@@ -17,7 +17,7 @@
 # Every session keeps its full wall-clock limit. An item starts only while <seconds an item needs> are left; a run the
 # job's end cuts off is unfinished, so its item goes back as full-<item>, which only a worker that has just started takes.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; Q=$SIM/runs/queue/${1:?queue name}; NEED=${2:-2400}; LIMIT=7200; WALL=5400
+SIM=/scratch/tk3817/sim/dex-agent-bench; Q=$SIM/runs/queue/${1:?queue name}; NEED=${2:-2400}; LIMIT=7200; WALL=5400
 cd $SIM || exit 1; mkdir -p "$Q"/{todo,claimed,done,failed}
 ME=${SLURM_JOB_ID:-local$$}
 echo "host=$(hostname) job=$ME queue=$Q need=${NEED}s  $(date +%T)"
@@ -47,9 +47,9 @@ while :; do
   I=$Q/claimed/$pick.$ME; echo "== item $pick: $(cat "$I")  $(date +%T)  ${left}s left"
   eval "set -- $(cat "$I")"
   if [ "$1" = dv ]; then
-    DEXICL_FIXED_WALL=1 bash scripts/bench/dv_agent_trials.sbatch "$2" "$3" "$4" "$5" $WALL "$6" "$7"
+    DEXBENCH_FIXED_WALL=1 bash scripts/bench/dv_agent_trials.sbatch "$2" "$3" "$4" "$5" $WALL "$6" "$7"
   else
-    DEXICL_FIXED_WALL=1 DEXICL_LIMIT_S=$left DEXICL_GATE_ROOT=$SIM/runs/gates/$ME bash scripts/bench/yam_trials.sbatch "$2" "$3" "$4" "$5" 1 $WALL "$6" par sharpa - force
+    DEXBENCH_FIXED_WALL=1 DEXBENCH_LIMIT_S=$left DEXBENCH_GATE_ROOT=$SIM/runs/gates/$ME bash scripts/bench/yam_trials.sbatch "$2" "$3" "$4" "$5" 1 $WALL "$6" par sharpa - force
   fi
   if finished "$I"; then mv "$I" "$Q/done/${pick#full-}"; n_done=$((n_done + 1)); echo "== item $pick finished  $(date +%T)"
   else

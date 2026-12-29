@@ -6,7 +6,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=120G
 #SBATCH --time=02:00:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/yam-screen-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/yam-screen-%j.out
 # Screens candidate Robocurve tasks with NO agent, one simulator at a time (no MPS needed). For every task:
 #   1. grippers: the task's own scripted demo through the robot server; it should reproduce the authors' 1.0 in this install;
 #   2. Sharpa Wave hands: the server's self-test in the task's scene; the scene must load, step and give a score at reset
@@ -14,13 +14,13 @@
 #   sbatch scripts/tasks/yam_screen.sbatch <list> [seed=1]
 # List lines: <task folder> [file that holds the demo=task.py] [wrap]. The hand run always loads task.py.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
 LIST=$(realpath "${1:?task list}"); SEED=${2:-1}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
-mkdir -p "$DEXICL_YAM_WS_ROOT"
+export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXBENCH_YAM_START_WAIT=900
+mkdir -p "$DEXBENCH_YAM_WS_ROOT"
 sims() {
   local all mine=""
   all=$(pgrep -u "$USER" -f 'dex_agent_bench/[y]am_server.py') || return 0

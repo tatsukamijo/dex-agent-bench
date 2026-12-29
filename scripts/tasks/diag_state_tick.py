@@ -1,5 +1,5 @@
 """Diagnostic for yam_server.replay on tasks whose scorer keeps a module-level _STATE dict: every 5 ticks write the
-plain values of _STATE (DEXICL_DIAG_OUT, one JSON line each)."""
+plain values of _STATE (DEXBENCH_DIAG_OUT, one JSON line each)."""
 import gc, json, os, sys, types
 
 def _is(m):
@@ -11,7 +11,7 @@ def _is(m):
         return False
 _mods = [m for m in list(sys.modules.values()) if _is(m)] or [o for o in gc.get_objects() if _is(o)]
 print(f"[diag] scorer modules found: {[getattr(m, '__name__', '?') for m in _mods]}", flush=True)
-_out = open(os.environ["DEXICL_DIAG_OUT"], "w"); _n = [0]
+_out = open(os.environ["DEXBENCH_DIAG_OUT"], "w"); _n = [0]
 def _plain(v):
     if isinstance(v, (bool, int, str)) or v is None: return v
     try: return round(float(v), 5)

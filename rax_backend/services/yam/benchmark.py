@@ -1,8 +1,8 @@
-"""YAM + Sharpa (two I2RT YAM arms with Sharpa Wave hands, dex_icl_vlm tasks in Isaac Lab-Arena)
+"""YAM + Sharpa (two I2RT YAM arms with Sharpa Wave hands, dex-agent-bench tasks in Isaac Lab-Arena)
 hooks for the shared harness; see services/benchmarks.py.
 
 Import-light: the host never imports Isaac Sim, and task and rule modules load inside the hooks.
-No demonstrations, expert episodes or ground-truth episode reviews are offered: a dex_icl_vlm
+No demonstrations, expert episodes or ground-truth episode reviews are offered: a dex-agent-bench
 agent gets the task's instruction and the robot, nothing else.
 """
 

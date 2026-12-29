@@ -69,9 +69,9 @@ def clients(tmp):
 
 def server(task_dir, out, mode, extra=None):
     token, key = secrets.token_hex(8), secrets.token_hex(8)
-    env = {**os.environ, "DEXICL_TRIAL_DIR": str(out), "DEXICL_INSTRUCTION": "check", "DEXICL_EPISODE_SIM_TIME": "90", "DEXICL_AGENT_TOKEN": token,
-           "DEXICL_RUNNER_KEY": key, "DEXICL_YAM_STUB": "1", "DEXICL_YAM_DEPTH": "1", "DEXICL_YAM_TASK": str(task_dir / "task.py"),
-           "DEXICL_YAM_HAND": "sharpa", "DEXICL_YAM_SHARPA_DIR": str(ROOT / "data" / "yam_sharpa"), "DEXICL_YAM_TACTILE": mode, **(extra or {})}
+    env = {**os.environ, "DEXBENCH_TRIAL_DIR": str(out), "DEXBENCH_INSTRUCTION": "check", "DEXBENCH_EPISODE_SIM_TIME": "90", "DEXBENCH_AGENT_TOKEN": token,
+           "DEXBENCH_RUNNER_KEY": key, "DEXBENCH_YAM_STUB": "1", "DEXBENCH_YAM_DEPTH": "1", "DEXBENCH_YAM_TASK": str(task_dir / "task.py"),
+           "DEXBENCH_YAM_HAND": "sharpa", "DEXBENCH_YAM_SHARPA_DIR": str(ROOT / "data" / "yam_sharpa"), "DEXBENCH_YAM_TACTILE": mode, **(extra or {})}
     for k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
         env.pop(k, None)
     srv, port, _ = YT.start_server(out, env, wait_s=120)
@@ -142,7 +142,7 @@ def main(task_dir):
     assert any("set_fingertip_force" in e for e in log) and any(e.get("force_targets") for e in log if "cmd" in e)
     # the force test's path (no contact in the stub: it must report the failure, not crash)
     out = tmp / "ft"; out.mkdir()
-    srv, port, token, key = server(task_dir, out, "force", {"DEXICL_YAM_ALLOW_DEMO": "1", "DEXICL_YAM_FORCE_SWEEP": "0.1,0.2"})
+    srv, port, token, key = server(task_dir, out, "force", {"DEXBENCH_YAM_ALLOW_DEMO": "1", "DEXBENCH_YAM_FORCE_SWEEP": "0.1,0.2"})
     try:
         r = R.Robot(port=port, token=token)
         a = r._call({"op": "forcetest", "key": key})
@@ -155,7 +155,7 @@ def main(task_dir):
     assert (out / "forcetest.json").exists()
     # three episodes in one session: the scene comes back, the session ends after the third
     out = tmp / "ep"; out.mkdir()
-    srv, port, token, key = server(task_dir, out, "force", {"DEXICL_YAM_EPISODES": "3"})
+    srv, port, token, key = server(task_dir, out, "force", {"DEXBENCH_YAM_EPISODES": "3"})
     try:
         r = R.Robot(port=port, token=token)
         assert r.budget()["episode"] == 1 and r.budget()["n_test_episodes"] == 3
@@ -179,7 +179,7 @@ def main(task_dir):
     assert set(eps) == {1, 2, 3}, set(eps)
     # a session cut short: the episodes not begun are not counted as run
     out = tmp / "ep2"; out.mkdir()
-    srv, port, token, key = server(task_dir, out, "obs", {"DEXICL_YAM_EPISODES": "3"})
+    srv, port, token, key = server(task_dir, out, "obs", {"DEXBENCH_YAM_EPISODES": "3"})
     try:
         r = R.Robot(port=port, token=token); r.give_up("a", "b"); r._call({"op": "finalize", "key": key})
     finally:

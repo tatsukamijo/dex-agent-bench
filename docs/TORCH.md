@@ -1,7 +1,7 @@
 # Running the benchmark on Torch
 
-Notes for NYU's Torch cluster. The repo is at `/scratch/tk3817/sim/dex_icl_vlm`, which keeps the old name because scripts
-and saved runs point to it. The job scripts contain our paths and Slurm accounts.
+Notes for NYU's Torch cluster. The repo is at `/scratch/tk3817/sim/dex-agent-bench`. The job scripts contain our paths and
+Slurm accounts. Some saved runs name the folder's earlier path, `/scratch/tk3817/sim/dex_icl_vlm`, which is now a link to it.
 
 ## A model's full pass
 

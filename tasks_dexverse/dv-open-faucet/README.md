@@ -9,7 +9,7 @@ on `tasks/config/articulation/articulation_base/articulation_base_cfg.py`.
 
 - `task.py`, `task.json`: the task for our simulator (objects through `../dvkit.py`, success test copied from the source).
 - `layouts.json`: where the faucet, sink and pedestal start in each of the 20 demos, in our world frame.
-  `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
+  `DEXBENCH_DV_LAYOUT=k` starts the task from demo k's layout.
 - `demos/demo_NN.npz`: demo NN on our robot at 20 Hz: right tool point pose, finger joints (measured and commanded),
   fingertip points, arm joints by inverse kinematics, object poses, and `obj_articulation_joints` (columns: left
   handle, right handle; rad).

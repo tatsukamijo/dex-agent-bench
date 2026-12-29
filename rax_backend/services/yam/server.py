@@ -1,7 +1,7 @@
-"""YAM + Sharpa simulator process: one episode of a dex_icl_vlm task in Isaac Lab-Arena.
+"""YAM + Sharpa simulator process: one episode of a dex-agent-bench task in Isaac Lab-Arena.
 
 Runs only with the Isaac Lab-Arena environment's Python (services/yam/process.py starts it through
-dex_icl_vlm's own launch line). The simulator is built at reset, when the layout is known
+dex-agent-bench's own launch line). The simulator is built at reset, when the layout is known
 (services/yam/session.py).
 """
 

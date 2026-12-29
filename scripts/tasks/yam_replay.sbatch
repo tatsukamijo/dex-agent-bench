@@ -6,21 +6,21 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=120G
 #SBATCH --time=00:40:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/yam-replay-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/yam-replay-%j.out
 # Replays the joint targets logged by one agent run through a fresh simulator with NO agent, to see how the task's scorer
 # judges that motion (yam_server.replay). Optional diagnostic file: run inside the server (see scripts/tasks/diag_carry_stack.py).
 #   sbatch scripts/tasks/yam_replay.sbatch <task folder> <run dir with steps.jsonl> <out tag> [hand=sharpa|-] [tactile=force|obs|-] [diag.py] [seed=1]
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
 T=${1:?task}; SRC=$(realpath "${2:?run dir}"); TAG=${3:?tag}; HAND=${4:--}; TACT=${5:--}; DIAG=${6:-}; SEED=${7:-1}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
-mkdir -p "$DEXICL_YAM_WS_ROOT"
+export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXBENCH_YAM_START_WAIT=900
+mkdir -p "$DEXBENCH_YAM_WS_ROOT"
 G=$SIM/runs/agent_trials/rc-$T/$TAG/s$SEED; rm -rf "$G"; mkdir -p "$G"
-export DEXICL_YAM_REPLAY=$SRC/steps.jsonl DEXICL_DIAG_OUT=$G/diag.jsonl
-[ -n "$DIAG" ] && export DEXICL_YAM_REPLAY_DIAG=$(realpath "$DIAG")
+export DEXBENCH_YAM_REPLAY=$SRC/steps.jsonl DEXBENCH_DIAG_OUT=$G/diag.jsonl
+[ -n "$DIAG" ] && export DEXBENCH_YAM_REPLAY_DIAG=$(realpath "$DIAG")
 a=(--task-dir "$RC/benchmark-tasks/tasks/$T" --seed "$SEED" --demo --out "$G")
 [ "$HAND" != - ] && a+=(--hand "$HAND"); [ "$TACT" != - ] && a+=(--tactile "$TACT")
 echo "host=$(hostname) replay of $SRC"; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader

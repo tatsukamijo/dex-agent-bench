@@ -2,7 +2,7 @@
 (services/dexjoco/backend.py, from which it is adapted), without the robot-only preview.
 
 Runs in the host harness interpreter and never imports Isaac Sim. Each episode is a fresh
-simulator process (``services.yam.process``) running a dex_icl_vlm task; exploration cycles
+simulator process (``services.yam.process``) running a dex-agent-bench task; exploration cycles
 through the layouts not held out (collection 0) and formal uses the held-out layouts
 (collection 1).
 """

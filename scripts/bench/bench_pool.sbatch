@@ -7,7 +7,7 @@
 #SBATCH --mem=110G
 #SBATCH --time=02:00:00
 #SBATCH --no-requeue
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/bench-pool-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/bench-pool-%j.out
 # One GPU for up to two hours, kept full: up to MAX simulators at once, the next run starting as soon as one ends.
 # Needs MPS.   sbatch --comment="preemption=yes;gpu_mps=yes" scripts/bench/bench_pool.sbatch <queue name> [MAX=7] [seconds a run needs=2400]
 # Queue: runs/queue/<name>/{todo,claimed,done,failed}/<item>, one RUN per item (scripts/bench/bench_enqueue_runs.sh):
@@ -18,14 +18,14 @@
 # end cuts off goes back as full-<item>; one cut off twice is only taken by a job in its first 15 minutes. Robocurve runs wait for this
 # job's start-up check (force test in the bench-vise scene), which runs next to the first DexVerse runs.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
 Q=$SIM/runs/queue/${1:?queue name}; MAX=${2:-7}; NEED=${3:-2400}; LIMIT=7200; WALL=5400; STAGGER=45; FREE_MIB=7500
 cd $SIM || exit 1; mkdir -p "$Q"/{todo,claimed,done,failed} runs/slurm
 ME=${SLURM_JOB_ID:-local$$}; LOGS=$SIM/runs/slurm/bench-pool-$ME; mkdir -p "$LOGS"
 export PATH=$HOME/.local/bin:$HOME/.pixi/envs/nodejs/bin:/share/apps/apptainer/bin:$PATH APPTAINER_CACHEDIR=/scratch/tk3817/.apptainer
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/$ME DEXICL_YAM_START_WAIT=900
-mkdir -p "$DEXICL_YAM_WS_ROOT"
+export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/$ME DEXBENCH_YAM_START_WAIT=900
+mkdir -p "$DEXBENCH_YAM_WS_ROOT"
 source $SIM/scripts/bench/run_guard.sh
 echo "host=$(hostname) job=$ME queue=$Q max=$MAX need=${NEED}s  $(date +%T)"
 nvidia-smi --query-gpu=name,memory.total,compute_mode --format=csv,noheader || { echo "FAIL no GPU"; exit 1; }
@@ -46,13 +46,13 @@ start() {  # <item name>: claimed already
   local I=$Q/claimed/$1.$ME O k a b c d e f; O=$(out_of "$I"); read -r k a b c d e f < "$I"
   if [ "$k" = rp ]; then
     rm -rf "$O"; mkdir -p "$O"; echo "$b" > "$O/replay_of.txt"
-    ( export DEXICL_YAM_REPLAY=$(realpath "$b")/steps.jsonl DEXICL_DIAG_OUT=$O/diag.jsonl; [ -n "$d" ] && export DEXICL_YAM_REPLAY_DIAG=$(realpath "$d")
+    ( export DEXBENCH_YAM_REPLAY=$(realpath "$b")/steps.jsonl DEXBENCH_DIAG_OUT=$O/diag.jsonl; [ -n "$d" ] && export DEXBENCH_YAM_REPLAY_DIAG=$(realpath "$d")
       timeout 1500 $PY -m dex_agent_bench.yam_agent_trial --task-dir "$RC/benchmark-tasks/tasks/$a" --seed 1 --demo --out "$O" --hand sharpa --tactile force 2>&1 | grep -v -i warning | tail -8 ) > "$LOGS/$1.log" 2>&1 &
     PID[$1]=$!; echo "   started $1  $(date +%T)  running $(( ${#PID[@]} ))"; return 0
   fi
   if ! fresh "$O"; then mv "$I" "$Q/done/${1#full-}"; echo "   $1 already finished"; return 1; fi
   if [ "$k" = dv ]; then
-    ( DEXICL_DV_LAYOUT=$b $PY -m dex_agent_bench.yam_agent_trial --task-dir "$SIM/tasks_dexverse/$a" --out "$O" --seed 1 --hand sharpa --model "$e" --backend "$f" --timeout $WALL --tactile force --sim-time "$d" 2>&1 | grep -v -i warning | tail -25
+    ( DEXBENCH_DV_LAYOUT=$b $PY -m dex_agent_bench.yam_agent_trial --task-dir "$SIM/tasks_dexverse/$a" --out "$O" --seed 1 --hand sharpa --model "$e" --backend "$f" --timeout $WALL --tactile force --sim-time "$d" 2>&1 | grep -v -i warning | tail -25
       [ -d "$O" ] && echo "{\"dv_layout\": $b}" > "$O/dv_layout.json" ) > "$LOGS/$1.log" 2>&1 &
   else
     local w=(); [ "$c" = wrap ] && w=(--wrap)
@@ -72,7 +72,7 @@ finish() {  # <item name> <cut off: 0|1>
 desc() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do desc "$c"; echo "$c"; done; }   # every descendant, deepest first
 tidy() {  # nothing of this job left running, no login file left behind
   local all; all=$(desc $$); [ -n "$all" ] && kill -KILL $all 2>/dev/null
-  find "$DEXICL_YAM_WS_ROOT" \( -name auth.json -o -name .credentials.json \) -delete 2>/dev/null
+  find "$DEXBENCH_YAM_WS_ROOT" \( -name auth.json -o -name .credentials.json \) -delete 2>/dev/null
   for n in "${!PID[@]}"; do [ -e "$Q/claimed/$n.$ME" ] && find "$(out_of "$Q/claimed/$n.$ME")" \( -name auth.json -o -name .credentials.json \) -delete 2>/dev/null; done
   return 0
 }
@@ -86,7 +86,7 @@ trap stop TERM
 trap tidy EXIT
 source $SIM/scripts/bench/usage_guard.sh; usage_guard 5 0
 if ls "$Q"/todo 2>/dev/null | grep -q -E '^(full-)?rc'; then
-  ( DEXICL_GATE_ROOT=$SIM/runs/gates/$ME bash scripts/bench/yam_trials.sbatch scripts/bench/task_lists/new3.txt gate gpt-6-astra codex 1 $WALL bench-vise par sharpa gateonly force ) > "$LOGS/gate.log" 2>&1 &
+  ( DEXBENCH_GATE_ROOT=$SIM/runs/gates/$ME bash scripts/bench/yam_trials.sbatch scripts/bench/task_lists/new3.txt gate gpt-6-astra codex 1 $WALL bench-vise par sharpa gateonly force ) > "$LOGS/gate.log" 2>&1 &
   GATE_PID=$!; echo "   start-up check for Robocurve runs started  $(date +%T)"
 else GATE=none; fi
 while :; do

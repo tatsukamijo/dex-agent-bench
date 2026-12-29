@@ -1,5 +1,5 @@
 #!/bin/bash
-# Put dex_icl_vlm's robot behind the RAX harness (third_party/rax, the upstream dexjoco/native branch, unmodified
+# Put dex-agent-bench's robot behind the RAX harness (third_party/rax, the upstream dexjoco/native branch, unmodified
 # apart from the registry entry below). Idempotent; changes nothing outside third_party/rax.
 #   bash rax_backend/install.sh [extra path the agent must not read ...]
 # 1. links the backend (services/yam) and its skills (agent_skills/.../yam) into the harness tree;

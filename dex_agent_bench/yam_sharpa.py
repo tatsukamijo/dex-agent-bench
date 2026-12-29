@@ -1,6 +1,6 @@
 """Sharpa Wave hands on the YAM arms of the Robocurve benchmark's Isaac Lab-Arena adapter (used by yam_server.py).
 
-The adapter (`yam_arena`) is left as installed. With DEXICL_YAM_HAND=sharpa the server calls install() before the
+The adapter (`yam_arena`) is left as installed. With DEXBENCH_YAM_HAND=sharpa the server calls install() before the
 simulator starts, which changes, in this process only:
 
 - the arm description: each arm is spawned from data/yam_sharpa/usd_<side> (tools/yam_sharpa_urdf.py and
@@ -51,7 +51,7 @@ HAND_ACT = {
 
 
 def asset_dir():
-    return Path(os.environ.get("DEXICL_YAM_SHARPA_DIR") or Path(__file__).resolve().parent.parent / "data" / "yam_sharpa")
+    return Path(os.environ.get("DEXBENCH_YAM_SHARPA_DIR") or Path(__file__).resolve().parent.parent / "data" / "yam_sharpa")
 
 
 def urdf(side):
@@ -130,7 +130,7 @@ _JAC = {}
 
 def tactile_mode():
     """None: no touch sensing. `obs`: the fingertip forces are measured and reported. `force`: also the force loop."""
-    v = os.environ.get("DEXICL_YAM_TACTILE") or None
+    v = os.environ.get("DEXBENCH_YAM_TACTILE") or None
     assert v in (None, "obs", "force"), v
     return v
 
@@ -164,7 +164,7 @@ def tracker(side):
         except ImportError:                        # the server is started as a script from this folder
             sys.path.insert(0, str(Path(__file__).resolve().parent)); import yam_force
         lo, hi = limits(side)
-        TRACKERS[side] = yam_force.Tracker(lo, hi, json.loads(os.environ.get("DEXICL_YAM_FORCE_PARAMS") or "{}"))
+        TRACKERS[side] = yam_force.Tracker(lo, hi, json.loads(os.environ.get("DEXBENCH_YAM_FORCE_PARAMS") or "{}"))
     return TRACKERS[side]
 
 
@@ -214,7 +214,7 @@ PALM_CAM_LOOK_AT = (0.0, 0.040, 0.140)
 
 def wrist_camera_mode():
     """`palm` (default): the in-hand view above. `back`: the benchmark's own mount, behind the back of the hand."""
-    return os.environ.get("DEXICL_YAM_SHARPA_CAM", "palm")
+    return os.environ.get("DEXBENCH_YAM_SHARPA_CAM", "palm")
 
 
 def palm_camera(cam):
@@ -265,7 +265,7 @@ def _patch_contacts(module):
 
 def _patch_robot(module):
     A = assets()
-    selfcol = os.environ.get("DEXICL_YAM_SHARPA_SELFCOL", "1") == "1"
+    selfcol = os.environ.get("DEXBENCH_YAM_SHARPA_SELFCOL", "1") == "1"
 
     def yam_arm_cfg(prim_path, base_pos, base_rot_xyzw=(0.0, 0.0, 0.0, 1.0), contact_offset=None, dream_look=False):
         side = "left" if "Left" in prim_path else "right"
@@ -378,7 +378,7 @@ def alias_titration_pads():
     are (its RigState.pads; nothing in the task's score reads it). With a hand those bodies do not exist, so the lookup
     is pointed at the thumb's and the index finger's last segments."""
     kit = sys.modules.get("titrkit")
-    if kit is None or getattr(kit, "_dexicl_pads", False) or not hasattr(kit, "_Runtime"):
+    if kit is None or getattr(kit, "_bench_pads", False) or not hasattr(kit, "_Runtime"):
         return False
     alias = {"tip_left": "thumb_DP", "tip_right": "index_DP"}
     init = kit._Runtime.__init__
@@ -386,10 +386,10 @@ def alias_titration_pads():
     def __init__(self, base, spec):
         for arm in kit.ARMS:
             art = base.scene[arm]
-            if not getattr(art, "_dexicl_pads", False):
+            if not getattr(art, "_bench_pads", False):
                 find = art.find_bodies
                 art.find_bodies = lambda names, *a, _find=find, **k: _find(alias.get(names, names) if isinstance(names, str) else names, *a, **k)
-                art._dexicl_pads = True
+                art._bench_pads = True
         init(self, base, spec)
-    kit._Runtime.__init__, kit._dexicl_pads = __init__, True
+    kit._Runtime.__init__, kit._bench_pads = __init__, True
     return True

@@ -6,13 +6,13 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=120G
 #SBATCH --time=02:00:00
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/yam-reference-%j.out
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/yam-reference-%j.out
 # Reference videos for the dashboard (never shown to an agent): a scripted gripper demo that scores 1.0, per task.
 #   A <task>: the task file's demo() through this repo's robot server -> runs/agent_trials/rc-<task>/screen_grip_demo/s1
 #   B <task>: the task authors' own closed-loop runner (demo.py) in the Robocurve install -> runs/reference/rc-<task>/
 #   sbatch scripts/tasks/yam_reference.sbatch "A analytical-balance" "B din-rail-mount" ...
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
 cd $SIM || exit 1; mkdir -p runs/slurm runs/reference
 nvidia-smi --query-gpu=name --format=csv,noheader; hostname
 for item in "$@"; do
@@ -21,8 +21,8 @@ for item in "$@"; do
   echo "== $KIND $T $(date +%T)"
   if [ "$KIND" = A ]; then (
     export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
-    export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
-    mkdir -p "$DEXICL_YAM_WS_ROOT"; G=$SIM/runs/agent_trials/rc-$T/screen_grip_demo/s1; rm -rf "$G"
+    export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXBENCH_YAM_START_WAIT=900
+    mkdir -p "$DEXBENCH_YAM_WS_ROOT"; G=$SIM/runs/agent_trials/rc-$T/screen_grip_demo/s1; rm -rf "$G"
     timeout 1500 /scratch/tk3817/vitra/.pixi/envs/sim/bin/python -m dex_agent_bench.yam_agent_trial --task-dir "$RC/benchmark-tasks/tasks/$T" --seed 1 --demo --out "$G" 2>&1 | grep -v -i warning | tail -3
     pkill -KILL -u "$USER" -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
     echo "REF A $T: $(cut -c1-160 $G/result.json 2>/dev/null)" )

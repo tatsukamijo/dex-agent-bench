@@ -16,7 +16,7 @@ from dex_agent_bench import agent_runtime as RT
 ROOT = Path(__file__).resolve().parents[2]
 PCP = Path(os.environ.get("PCP_REPO", "/projects/work/yang-lab/users/tk3817/sim/pcp/PixelCodePolicy"))
 DEPS = Path(os.environ.get("PCP_DEPS", "/projects/work/yang-lab/users/tk3817/sim/pcp/deps311"))
-WS_ROOT = Path(os.environ.get("DEXICL_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))
+WS_ROOT = Path(os.environ.get("DEXBENCH_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))
 PLACEHOLDERS = ("`<path-to-demonstrations>`", "`<output-directory>`")
 
 

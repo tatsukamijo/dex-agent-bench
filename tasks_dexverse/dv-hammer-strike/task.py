@@ -12,7 +12,7 @@ nail stands upright in the centre of the block's top face: shaft 16 mm thick, fl
 # object files, scale, mass and joint gains; the success test is the source's: the joint test and the fingertip
 # forbidden zone at the nail head (see README for what is left out).
 # The whole source scene is shifted by one fixed offset (scripts/tasks/dexverse_convert.py) and every object starts where it
-# started in one of the 20 human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which.
+# started in one of the 20 human teleop demos of that task: DEXBENCH_DV_LAYOUT (0..19, default 0) picks which.
 #
 # Values and where they come from (hammer_strike_cfg.py unless said otherwise):
 #   hammer      ycb/048_hammer_usd/048_hammer.usd (:66), scale 1.2 (:200), mass 0.6 kg (:73, :199), start rotation identity
@@ -55,7 +55,7 @@ PRESS_DISTANCE = 0.06          # m the nail must have moved from its start posit
 SUCCESS_HOLD_S = 0.15  # 3 steps at 20 Hz. The source environment ends on the first passing step; its demo recorder asked for 10 steps in a row at 60 Hz (0.167 s)
 
 LAYOUTS = json.loads((pathlib.Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 NAIL_START = float(LAYOUT["hammer_target"]["joints"][0])
 JOINT_ORDER = {"hammer_target": [NAIL_JOINT]}
 

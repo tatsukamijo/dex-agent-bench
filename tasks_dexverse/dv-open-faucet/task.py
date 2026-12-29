@@ -18,7 +18,7 @@ handles is fixed in place.
 # tasks/config/articulation/openfaucet_cfg.py on top of articulation_base/articulation_base_cfg.py). Same faucet and sink
 # files, scales, orientations, joint settings and success test. The whole source scene is shifted by one fixed offset
 # (layouts.json), and the faucet stands where it stood in one of the 20 human teleop demos of that task:
-# DEXICL_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo. The source moves the faucet per episode
+# DEXBENCH_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo. The source moves the faucet per episode
 # (x +0..0.2 m, y -0.2..0.2 m) and re-seats the sink and pedestal relative to it; here that spread is the 20 layouts.
 #
 # Faucet file: the source names model_faucet_3.usd, but make_articulation_cfg (articulation_base_cfg.py:99-101) swaps it
@@ -64,7 +64,7 @@ SUCCESS_HOLD_S = 0.15  # 3 steps at 20 Hz. The source environment ends on the fi
 JOINT_ORDER = {"articulation": ["RevoluteJoint_faucet_3_left", "RevoluteJoint_faucet_3_right"]}
 
 LAYOUTS = json.loads((pathlib.Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 _F, _S, _P = LAYOUT["articulation"], LAYOUT["sink"], LAYOUT["faucet_support"]
 JOINT_START = dict(zip(JOINT_ORDER["articulation"], (float(v) for v in _F["joints"])))   # the source's reference angles (0, 0)
 

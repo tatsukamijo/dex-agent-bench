@@ -1,9 +1,9 @@
 """Task catalog, layouts and budgets of the YAM + Sharpa backend (stdlib only).
 
-The tasks are the dex_icl_vlm DexVerse imports (tasks_dexverse/<task>): two I2RT YAM arms, each
+The tasks are the dex-agent-bench DexVerse imports (tasks_dexverse/<task>): two I2RT YAM arms, each
 with a 22-joint Sharpa Wave hand, in Isaac Lab-Arena, scored by the task file. Every task has 20
-fixed start layouts (DEXICL_DV_LAYOUT). ``tasks.json`` names the task folders and the layouts held
-out for formal evaluation (collection 1), the same ones the other dex_icl_vlm conditions are
+fixed start layouts (DEXBENCH_DV_LAYOUT). ``tasks.json`` names the task folders and the layouts held
+out for formal evaluation (collection 1), the same ones the other dex-agent-bench conditions are
 evaluated on; exploration (collection 0) cycles through the remaining layouts.
 """
 
@@ -22,7 +22,7 @@ N_HAND = 22
 ARM_STATE, ARM_ACTION = 3 + 4 + N_HAND, 3 + 3 + N_HAND     # per arm: tool pose (quaternion / rotation vector) + hand joints
 STATE_DIM, ACTION_DIM = 2 * ARM_STATE, 2 * ARM_ACTION      # left arm first, then right
 SIDES = ("left", "right")
-# Camera names as the harness shows them (it finds wrist cameras by name) -> dex_icl_vlm's own names.
+# Camera names as the harness shows them (it finds wrist cameras by name) -> dex-agent-bench's own names.
 SIM_CAMERA = {"top": "top_cam", "wrist_left": "left_cam", "wrist_right": "right_cam"}
 CAMERAS = tuple(SIM_CAMERA)
 LAYOUTS = 20
@@ -35,7 +35,7 @@ def catalog():
 
 
 def repo_root() -> Path:
-    return Path(os.environ.get("DEXICL_ROOT") or catalog()["repo_root"])
+    return Path(os.environ.get("DEXBENCH_ROOT") or catalog()["repo_root"])
 
 
 def task_names():
@@ -71,7 +71,7 @@ def formal_layouts(task):
 
 
 def layout(task, collection, layout_id):
-    """A harness layout id -> the task's start layout (DEXICL_DV_LAYOUT)."""
+    """A harness layout id -> the task's start layout (DEXBENCH_DV_LAYOUT)."""
     info = task_info(task)
     if not isinstance(layout_id, int) or isinstance(layout_id, bool) or layout_id < 0:
         raise ValueError(f"layout ids are nonnegative integers, got {layout_id!r}")

@@ -1,8 +1,8 @@
 """Diagnostic for yam_server.replay on the burette titration task: every 10 ticks write the titration model's scoring
-fields (DEXICL_DIAG_OUT, one JSON line each)."""
+fields (DEXBENCH_DIAG_OUT, one JSON line each)."""
 import gc, json, os
 
-_out = open(os.environ["DEXICL_DIAG_OUT"], "w")
+_out = open(os.environ["DEXBENCH_DIAG_OUT"], "w")
 _F = ("struck", "spilled", "lost", "ran_dry", "flow", "reading", "v_e", "final_pink", "pink", "mixed", "volume", "added", "tilt_deg")
 def _find():
     for o in gc.get_objects():

@@ -4,7 +4,7 @@ the orange cube stands 52 cm in front of the bases on the midline and cannot be 
 # Port of DexVerse's Dexverse-StackCube-v0 (github.com/ycyao216/DexVerse, BSD-3-Clause; tasks/config/grasping/
 # stack_cube_cfg.py): same cube size and mass, same success test. The whole source scene is shifted by one fixed offset
 # so the right arm reaches it (scripts/tasks/dexverse_convert.py), and the blue cube starts where it started in one of the 20
-# human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
+# human teleop demos of that task: DEXBENCH_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ ANG_VEL_MAX = 1.0              # rad/s
 SUCCESS_HOLD_S = 1.0
 
 LAYOUTS = json.loads((Path(__file__).resolve().parent / "layouts.json").read_text())
-LAYOUT = LAYOUTS[int(os.environ.get("DEXICL_DV_LAYOUT", "0")) % len(LAYOUTS)]
+LAYOUT = LAYOUTS[int(os.environ.get("DEXBENCH_DV_LAYOUT", "0")) % len(LAYOUTS)]
 
 OBJECTS = [
     Box("cube", pos=tuple(LAYOUT["cube"]["pos"]), size=(CUBE,) * 3, mass=CUBE_MASS, color=(0.2, 0.45, 0.9), yaw=LAYOUT["cube"]["yaw"]),

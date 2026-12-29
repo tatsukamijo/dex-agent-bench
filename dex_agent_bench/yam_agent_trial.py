@@ -21,7 +21,7 @@ ROBOCURVE = Path(os.environ.get("ROBOCURVE_ROOT", "/projects/work/yang-lab/users
 CONTROL_HZ = 20.0
 
 
-WS_ROOT = Path(os.environ.get("DEXICL_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))   # live workspaces: a path that does not name the task
+WS_ROOT = Path(os.environ.get("DEXBENCH_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))   # live workspaces: a path that does not name the task
 
 
 def build_client(src, dst, features):
@@ -78,7 +78,7 @@ def start_server(out, env, wait_s=None):
     sh = f"source {ROBOCURVE}/jobs/env.sh && source $ARENA_DIR/yam.env && exec python {ROOT}/dex_agent_bench/yam_server.py --port 0"
     p = subprocess.Popen(["bash", "-c", sh], env=env, stdout=log, stderr=subprocess.STDOUT, cwd=str(out))
     t0 = time.time()
-    wait_s = wait_s or float(os.environ.get("DEXICL_YAM_START_WAIT", "900"))
+    wait_s = wait_s or float(os.environ.get("DEXBENCH_YAM_START_WAIT", "900"))
     while time.time() - t0 < wait_s:
         txt = (out / "robot_server.log").read_text(errors="replace")
         if "ROBOT ready on 127.0.0.1:" in txt:
@@ -174,31 +174,31 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
     (home / ".claude").mkdir(parents=True); (home / ".codex").mkdir(parents=True); (ws / "client").mkdir()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))    # so the cleanup below also runs when the job is cancelled
     token, key = secrets.token_hex(16), secrets.token_hex(16)
-    env = {**os.environ, "DEXICL_TRIAL_DIR": str(out), "DEXICL_SEED": str(seed), "DEXICL_INSTRUCTION": instruction, "DEXICL_EPISODE_SIM_TIME": str(sim_time),
-           "DEXICL_AGENT_TOKEN": token, "DEXICL_RUNNER_KEY": key, "DEXICL_YAM_DEPTH": "1" if depth else "0", "DEXICL_YAM_TASK": str(task_dir / task_file)}
+    env = {**os.environ, "DEXBENCH_TRIAL_DIR": str(out), "DEXBENCH_SEED": str(seed), "DEXBENCH_INSTRUCTION": instruction, "DEXBENCH_EPISODE_SIM_TIME": str(sim_time),
+           "DEXBENCH_AGENT_TOKEN": token, "DEXBENCH_RUNNER_KEY": key, "DEXBENCH_YAM_DEPTH": "1" if depth else "0", "DEXBENCH_YAM_TASK": str(task_dir / task_file)}
     for k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "MUJOCO_GL", "__EGL_VENDOR_LIBRARY_FILENAMES"):
         env.pop(k, None)                                   # the server runs in the Isaac environment, not this one
     if wrap:                                               # tasks whose library assets moved (robocurve jobs/wrap_task.py)
-        env.update({"RC_ORIG_TASK": str(task_dir / task_file), "RC_FIX_DIR": str(task_dir.parent / "bench-vise"), "DEXICL_YAM_TASK": str(ROBOCURVE / "jobs" / "wrap_task.py")})
+        env.update({"RC_ORIG_TASK": str(task_dir / task_file), "RC_FIX_DIR": str(task_dir.parent / "bench-vise"), "DEXBENCH_YAM_TASK": str(ROBOCURVE / "jobs" / "wrap_task.py")})
     if jitter is not None:
-        env["DEXICL_YAM_JITTER"] = str(jitter)
+        env["DEXBENCH_YAM_JITTER"] = str(jitter)
     if demo:
-        env["DEXICL_YAM_ALLOW_DEMO"] = "1"
+        env["DEXBENCH_YAM_ALLOW_DEMO"] = "1"
     if stub:
-        env["DEXICL_YAM_STUB"] = "1"
+        env["DEXBENCH_YAM_STUB"] = "1"
     client_dir = CLIENT_DIR
     if hand:
-        env["DEXICL_YAM_HAND"] = hand
-        env.setdefault("DEXICL_YAM_SHARPA_DIR", str(ROOT / "data" / "yam_sharpa"))
+        env["DEXBENCH_YAM_HAND"] = hand
+        env.setdefault("DEXBENCH_YAM_SHARPA_DIR", str(ROOT / "data" / "yam_sharpa"))
         feats = {"obs": ("tactile",), "force": ("tactile", "force")}.get(tactile, ()) + (("episodes",) if episodes > 1 else ())
         client_dir = build_client(ROOT / "clients" / f"yam_{hand}", Path(tempfile.mkdtemp(prefix="cl_", dir=WS_ROOT)), feats)
         if tactile:
-            env["DEXICL_YAM_TACTILE"] = tactile
+            env["DEXBENCH_YAM_TACTILE"] = tactile
     robot = (AP.YAM_SHARPA_FORCE if tactile == "force" else AP.YAM_SHARPA_TOUCH if tactile else AP.YAM_SHARPA) if hand else AP.YAM
     assert episodes == 1 or hand, "several episodes per session: only with --hand (the gripper client's README does not describe them)"
-    env["DEXICL_YAM_EPISODES"] = str(episodes)
+    env["DEXBENCH_YAM_EPISODES"] = str(episodes)
     sys_prompt = AP.zero_shot_prompt(instruction, sim_time, timeout, episodes=episodes, robot=robot, same_scene=True, internet=internet and not demo)
-    seed_dir = None if demo else os.environ.get("DEXICL_YAM_SEED_DIR")     # code put into the workspace before the session (the human-video condition)
+    seed_dir = None if demo else os.environ.get("DEXBENCH_YAM_SEED_DIR")     # code put into the workspace before the session (the human-video condition)
     if seed_dir:
         shutil.copytree(seed_dir, ws / "human_video_skills", ignore=shutil.ignore_patterns("__pycache__", "home", "*.jsonl"))
         sys_prompt += SEED_NOTE
@@ -216,15 +216,15 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
               "agent_given": given, "agent_tools": "codex shell" if backend == "codex" else RT.CLAUDE_TOOLS + net_tools, "prior": False,
               "internet": bool(internet) and not demo,
               "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
-    if demo and os.environ.get("DEXICL_YAM_POLICY"):
-        config.update({"mode": "code-policy", "mode_protocol": "pixel-code-policy", "model": os.environ.get("DEXICL_YAM_POLICY_LABEL", "pixel code policy"),
-                       "policy_bundle": os.environ["DEXICL_YAM_POLICY"], "policy_source": json.loads(os.environ.get("DEXICL_YAM_POLICY_SOURCE") or "{}"),
+    if demo and os.environ.get("DEXBENCH_YAM_POLICY"):
+        config.update({"mode": "code-policy", "mode_protocol": "pixel-code-policy", "model": os.environ.get("DEXBENCH_YAM_POLICY_LABEL", "pixel code policy"),
+                       "policy_bundle": os.environ["DEXBENCH_YAM_POLICY"], "policy_source": json.loads(os.environ.get("DEXBENCH_YAM_POLICY_SOURCE") or "{}"),
                        "agent_given": {**given, "instruction": "none", "images": "320x180 RGB, the views the policy declares", "depth": False, "camera_calibration": False, "contacts": "none"}})
-    elif demo and os.environ.get("DEXICL_YAM_REPLAY"):
+    elif demo and os.environ.get("DEXBENCH_YAM_REPLAY"):
         config.update({"mode": "demo-replay", "model": "human teleop demo (replayed)"})
     if seed_dir:
-        config.update({"seeded_with": os.environ.get("DEXICL_YAM_SEED_LABEL", "code in human_video_skills/"), "seed_dir": seed_dir})
-    for k in ("DEXICL_DV_LAYOUT",):
+        config.update({"seeded_with": os.environ.get("DEXBENCH_YAM_SEED_LABEL", "code in human_video_skills/"), "seed_dir": seed_dir})
+    for k in ("DEXBENCH_DV_LAYOUT",):
         if os.environ.get(k) is not None:
             config["dv_layout"] = int(os.environ[k])
     (out / "config.json").write_text(json.dumps(config, indent=1))
@@ -235,11 +235,11 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
     try:
         shutil.copy(out / "server_obs_0000.png", out / "obs_0000.png"); shutil.copy(out / "server_obs_0000.txt", out / "obs_0000.txt")
         if demo:
-            if os.environ.get("DEXICL_YAM_POLICY"):         # no agent: run a written Pixel Code Policy (yam_server.policy)
-                r = RT.server_call(port, token, {"op": "policy", "key": key, "bundle": os.environ["DEXICL_YAM_POLICY"], "config": os.environ["DEXICL_YAM_POLICY_CONFIG"],
-                                                 "runtime": os.environ["DEXICL_YAM_POLICY_RUNTIME"]}, timeout=1800)
-            elif os.environ.get("DEXICL_YAM_REPLAY"):       # no agent: replay another run's logged commands (yam_server.replay)
-                r = RT.server_call(port, token, {"op": "replay", "key": key, "path": os.environ["DEXICL_YAM_REPLAY"], "diag": os.environ.get("DEXICL_YAM_REPLAY_DIAG")}, timeout=1800)
+            if os.environ.get("DEXBENCH_YAM_POLICY"):         # no agent: run a written Pixel Code Policy (yam_server.policy)
+                r = RT.server_call(port, token, {"op": "policy", "key": key, "bundle": os.environ["DEXBENCH_YAM_POLICY"], "config": os.environ["DEXBENCH_YAM_POLICY_CONFIG"],
+                                                 "runtime": os.environ["DEXBENCH_YAM_POLICY_RUNTIME"]}, timeout=1800)
+            elif os.environ.get("DEXBENCH_YAM_REPLAY"):       # no agent: replay another run's logged commands (yam_server.replay)
+                r = RT.server_call(port, token, {"op": "replay", "key": key, "path": os.environ["DEXBENCH_YAM_REPLAY"], "diag": os.environ.get("DEXBENCH_YAM_REPLAY_DIAG")}, timeout=1800)
             else:
                 r = RT.server_call(port, token, {"op": "forcetest" if tactile else "selftest" if hand else "demo", "key": key}, timeout=1800)
             if "error" in r:

@@ -1,5 +1,5 @@
 {
-  "repo_root": "/scratch/tk3817/sim/dex_icl_vlm",
+  "repo_root": "/scratch/tk3817/sim/dex-agent-bench",
   "robocurve_root": "/projects/work/yang-lab/users/tk3817/robocurve",
   "tasks": {
     "dv_pour_can": {

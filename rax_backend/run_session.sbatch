@@ -7,8 +7,8 @@
 #SBATCH --mem=120G
 #SBATCH --time=02:00:00
 #SBATCH --signal=B:TERM@420
-#SBATCH --output=/scratch/tk3817/sim/dex_icl_vlm/runs/slurm/rax-yam-%j.out
-# One RAX session (third_party/rax, its own harness and agent instructions) on dex_icl_vlm's robot: the agent explores
+#SBATCH --output=/scratch/tk3817/sim/dex-agent-bench/runs/slurm/rax-yam-%j.out
+# One RAX session (third_party/rax, its own harness and agent instructions) on dex-agent-bench's robot: the agent explores
 # <episodes> layouts through the harness's robot tools, submits a program, and the harness runs that program alone on
 # the task's held-out layouts. One simulator at a time on one GPU.
 #   sbatch rax_backend/run_session.sbatch new <task> [episodes=8] [effort=xhigh] [profile=rgbd]
@@ -17,7 +17,7 @@
 #   sbatch rax_backend/run_session.sbatch check <task>               # deployment and sandbox check: no model, no episode
 # The session directory is printed at the top of the log; rax_backend/to_dashboard.py turns it into dashboard runs.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex_icl_vlm; RAX=$SIM/third_party/rax; RAX_HOME=${RAX_HOME:-/scratch/tk3817/sim/rax}
+SIM=/scratch/tk3817/sim/dex-agent-bench; RAX=$SIM/third_party/rax; RAX_HOME=${RAX_HOME:-/scratch/tk3817/sim/rax}
 MODE=${1:?new|resume|check}; shift
 export PATH=$RAX_HOME/tools/codex/bin:$RAX_HOME/tools/env/bin:$PATH
 PROVIDER=$RAX_HOME/provider; PROFILE=chatgpt

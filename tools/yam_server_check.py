@@ -20,8 +20,8 @@ def main(task_dir):
     # 1. the client against a stub server
     out = tmp / "client"; out.mkdir()
     token, key = secrets.token_hex(8), secrets.token_hex(8)
-    env = {**os.environ, "DEXICL_TRIAL_DIR": str(out), "DEXICL_INSTRUCTION": "check", "DEXICL_EPISODE_SIM_TIME": "40", "DEXICL_AGENT_TOKEN": token,
-           "DEXICL_RUNNER_KEY": key, "DEXICL_YAM_STUB": "1", "DEXICL_YAM_DEPTH": "1", "DEXICL_YAM_TASK": str(task_dir / "task.py")}
+    env = {**os.environ, "DEXBENCH_TRIAL_DIR": str(out), "DEXBENCH_INSTRUCTION": "check", "DEXBENCH_EPISODE_SIM_TIME": "40", "DEXBENCH_AGENT_TOKEN": token,
+           "DEXBENCH_RUNNER_KEY": key, "DEXBENCH_YAM_STUB": "1", "DEXBENCH_YAM_DEPTH": "1", "DEXBENCH_YAM_TASK": str(task_dir / "task.py")}
     assert YT.step_limit({"run_limit": "2,400 control steps (2 minutes at 20 Hz)"}) == 2400 and YT.step_limit({"run_limit": 800}) == 800 and YT.step_limit({}) is None
     for k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
         env.pop(k, None)
