@@ -30,8 +30,7 @@ screen then shows its unlocked picture and the buttons disappear). Touched butto
 * `free` (default): fingertips of **either** hand count, but presses only register while the tablet is **off its stand**
   (centre at least 2 cm above its rest height and no tablet-stand contact). Instruction: "Unlock the tablet. Lift it off its
   stand and hold it in the air, then press the digits 1, 2 and 3 on its screen in that order with a fingertip. ..." Which
-  hand holds and which presses is the agent's choice, consistent with the experience-retrieval design (the agent is asked
-  to decide the arm from the retrieved clips).
+  hand holds and which presses is the agent's choice.
 * `dexjoco`: DexJoCo's benchmark rule, right-hand fingertips only, lifting not checked, DexJoCo's instruction ("First lift
   the tablet off its stand with the left hand ... then use the right hand to press 1, 2, then 3 ...").
 
@@ -41,10 +40,8 @@ Metrics (`IpadEnv.metrics`): `lift_cm`, `on_stand`, `held_left`, `held_right`, `
 
 ## Running
 
-On Torch, inside the workbench allocation (prior server resident):
-`bash <scratchpad>/analysis/run_task_on_workbench.sh ipad <tag> <prior 1|0> [seed] [episodes]`, or through
-`slurm/prior_trials.sbatch ipad <tag> 0 "1" <prior> gpt-6-astra codex` as for the other tasks. Odd seeds only matter for the
-layout; the task is bimanual (`--side bimanual`).
+`DEXICL_TASK=ipad python -m dexicl.run_trial --out runs/trials/ipad_1 --seed 1 --backend codex --model gpt-6-astra`. The task is
+bimanual (`--side bimanual`, the default); the seed sets the layout.
 
 Not in this checkout: DexJoCo's `bimanual_assembly` (tray + peg) scene. DexJoCo-X-public only carries LEAP-hand tuning
 constants that name the IndustReal 8 mm peg and tray bodies; no XML or meshes, upstream included (checked 2026-10-22).

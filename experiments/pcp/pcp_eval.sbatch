@@ -17,7 +17,7 @@ T=${1:?task}; BUNDLE=$(realpath "${2:?policy folder}"); TAG=${3:?tag}; LAYOUTS=$
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
+export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
 [ -n "$SOURCE" ] && export DEXICL_YAM_POLICY_SOURCE="$SOURCE"
 export DEXICL_YAM_POLICY=$BUNDLE DEXICL_YAM_POLICY_CONFIG=$SIM/experiments/pcp/task_config_$T.json DEXICL_YAM_POLICY_LABEL="$LABEL"
 export DEXICL_YAM_POLICY_RUNTIME=/projects/work/yang-lab/users/tk3817/sim/pcp/PixelCodePolicy/claude_exploration_setup/common

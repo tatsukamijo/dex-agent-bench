@@ -15,8 +15,6 @@ from dexicl.tasks import MAX_DEMO_IMAGES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = Path(os.environ.get("DEXICL_PY", ROOT / ".venv" / "bin" / "python"))   # interpreter for the MCP server (on Torch: the vitra `sim` pixi env)
-PRIOR_TOOLS = (("mcp__sim__retrieve_past_experience",) if P.EXPERIENCE_TOOLS == "video" else      # DEXICL_EXPERIENCE_TOOLS, see dexicl.prompts
-               ("mcp__sim__retrieve_hand_prior", "mcp__sim__inspect_experience", "mcp__sim__replay_fingers", "mcp__sim__replay_hand"))
 # Codex CLI backend (`codex exec`): built-in tools are switched off through feature flags so the agent only sees the sim MCP
 # tools, like `claude -p --tools ""`. Checked against codex-cli 0.163.0 (`codex features list`).
 CODEX_DISABLED_FEATURES = ("shell_tool", "unified_exec", "view_image", "image_generation", "sleep_tool", "tool_suggest", "apps",
@@ -27,7 +25,7 @@ def scene_version():
     """Short hash of the files that define the scene and the controller, so a replay can be checked against the trial."""
     import hashlib
     h = hashlib.sha1()
-    for f in ("mw_env.py", "pick_env.py", "ipad_env.py", "assembly_env.py", "bottle_env.py", "door_env.py", "dexsuite_env.py", "env.py", "scene.py", "actions.py", "prior.py"):
+    for f in ("mw_env.py", "pick_env.py", "ipad_env.py", "assembly_env.py", "bottle_env.py", "door_env.py", "dexsuite_env.py", "env.py", "scene.py", "actions.py", "fingertips.py"):
         pth = Path(__file__).resolve().parent / f
         if pth.exists():
             h.update(pth.read_bytes())
@@ -47,8 +45,8 @@ def initial_observation(seed, side, out):
     obs = env.reset(seed=seed, side=side)
     text = obs["text"]
     if A.FINGER_SPACE == "tips":
-        from dexicl.prior import FingerPrior, tips_text
-        text += "\n" + tips_text(FingerPrior(env), env)
+        from dexicl.fingertips import FingertipIK, tips_text
+        text += "\n" + tips_text(FingertipIK(), env)
     blocks = [{"type": "text", "text": "Current observation (trial start).\n" + text.split("\n", 1)[1]}]
     Image.fromarray(obs["composite"]).save(out / "obs_0000.png")
     blocks.append({"type": "text", "text": f"cameras {CAMERA_LABEL} (step 0):"})
@@ -167,7 +165,7 @@ def summarize_events(events):
 
 
 def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", require_all=True, demo_seeds=None,
-              timeout=3600, dry_run=False, claude_bin="claude", prior_port=None, prior_authkey="vitra-prior",
+              timeout=3600, dry_run=False, claude_bin="claude",
               backend="claude", codex_bin="codex", episodes=1, continue_from=None):
     """continue_from: a finished Codex trial dir; this trial (possibly a different task) then runs in that trial's saved
     conversation, opened by a message that says the environment changed and describes the new scene (task transfer)."""
@@ -181,23 +179,20 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
     obs_blocks, info = initial_observation(seed, side, out)
     user_msg = build_user_message(info["instruction"], demos, obs_blocks)
     (out / "input.jsonl").write_text(json.dumps(user_msg) + "\n")
-    prior = prior_port is not None
-    sys_prompt = P.system_prompt(max_calls, n_demos=len(demos), prior=prior, episodes=episodes)
+    sys_prompt = P.system_prompt(max_calls, n_demos=len(demos), episodes=episodes)
     (out / "system_prompt.txt").write_text(sys_prompt)
     mcp_env = {"DEXICL_TRIAL_DIR": str(out), "DEXICL_SEED": str(seed), "DEXICL_SIDE": side, "DEXICL_TASK": TASK,
                "DEXICL_MAX_CALLS": str(max_calls), "DEXICL_REQUIRE_ALL": "1" if require_all else "0",
                "DEXICL_EPISODE_SEEDS": ",".join(map(str, episode_seeds)),
                "MUJOCO_GL": "egl", "PYTHONPATH": str(ROOT)}
-    for k_ in ("__EGL_VENDOR_LIBRARY_FILENAMES", "VITRA_ROOT", "DEXICL_FINGER_SPACE", "DEXICL_PRIOR_PROMPT", "DEXICL_MW_GOAL", "DEXICL_HAND_CAM", "DEXICL_EXPERIENCE_TOOLS", "DEXICL_EXPERIENCE_K", "DEXICL_EXPERIENCE_VIEW", "DEXICL_POSE_WORDS", "DEXICL_REFLECT", "DEXICL_STOP_ON_SUCCESS", "DEXICL_IPAD_RULE", "DEXICL_ASSEMBLY_RULE"):
+    for k_ in ("__EGL_VENDOR_LIBRARY_FILENAMES", "DEXICL_FINGER_SPACE", "DEXICL_MW_GOAL", "DEXICL_HAND_CAM", "DEXICL_POSE_WORDS", "DEXICL_STOP_ON_SUCCESS", "DEXICL_IPAD_RULE", "DEXICL_ASSEMBLY_RULE"):
         if k_ in os.environ:
             mcp_env[k_] = os.environ[k_]
-    if prior:   # VITRA-1M hand-prior tools (dexicl.prior) served by tools/vitra1m/prior_server.py
-        mcp_env.update({"DEXICL_PRIOR_PORT": str(prior_port), "DEXICL_PRIOR_AUTHKEY": prior_authkey})
     mcp_cfg = {"mcpServers": {"sim": {"command": str(PY), "args": ["-m", "dexicl.mcp_server"], "env": mcp_env}}}
     (out / "mcp.json").write_text(json.dumps(mcp_cfg))
     config = {"task": TASK, "seed": seed, "side": side, "k": k, "demo_seeds": [d["seed"] for d in demos], "demo_sides": [d["side"] for d in demos],
               "model": model, "effort": effort, "max_calls": max_calls, "require_all": require_all, "object_init": info["object_init"],
-              "instruction": info["instruction"], "prior": prior, "prior_prompt": P.PRIOR_PROMPT if prior else None, "experience_tools": P.EXPERIENCE_TOOLS if prior else None, "experience_k": P.EXPERIENCE_K if prior and P.EXPERIENCE_TOOLS == "video" else None, "experience_view": P.EXPERIENCE_VIEW if prior and P.EXPERIENCE_TOOLS == "video" else None, "finger_space": A.FINGER_SPACE, "grasp_tool": A.GRASP_TOOL, "scene_notes": os.environ.get("DEXICL_SCENE_NOTES", "1"), "pose_words": A.POSE_WORDS, "reflect": P.REFLECT if prior and P.EXPERIENCE_TOOLS == "video" else None, "stop_on_success": os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1", "episodes": episodes, "episode_seeds": episode_seeds, "backend": backend,
+              "instruction": info["instruction"], "finger_space": A.FINGER_SPACE, "grasp_tool": A.GRASP_TOOL, "scene_notes": os.environ.get("DEXICL_SCENE_NOTES", "1"), "pose_words": A.POSE_WORDS, "stop_on_success": os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1", "episodes": episodes, "episode_seeds": episode_seeds, "backend": backend,
               "scene_version": scene_version(), "mw_goal": os.environ.get("DEXICL_MW_GOAL", "full"), "ipad_rule": os.environ.get("DEXICL_IPAD_RULE", "free") if TASK == "ipad" else None, "assembly_rule": os.environ.get("DEXICL_ASSEMBLY_RULE", "free") if TASK == "assembly" else None, "hand_cam": os.environ.get("DEXICL_HAND_CAM", "inhand"), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     (out / "config.json").write_text(json.dumps(config, indent=1))
     if backend == "codex":
@@ -213,7 +208,7 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
         if dry_run:
             return config
         os.environ.update(mcp_env)                       # dexicl.mcp_server reads its trial settings at import
-        tools = codex_tools(prior)
+        tools = codex_tools()
         from dexicl.codex_client import run_codex_trial
         t0 = time.time()
         calls, texts, usage, rate, result, rc = run_codex_trial(out, text, img_paths, sys_prompt, model, effort, tools, max_calls * episodes,
@@ -225,7 +220,7 @@ def run_trial(out, seed, side, k, model, demo_dir, max_calls, effort="medium", r
         cmd = [claude_bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--model", model, "--effort", effort, "--system-prompt", sys_prompt, "--tools", "",
                "--mcp-config", str(out / "mcp.json"), "--strict-mcp-config",
-               "--allowedTools", "mcp__sim__move_to", "mcp__sim__done", "mcp__sim__give_up", *(("mcp__sim__grasp", "mcp__sim__release") if A.GRASP_TOOL else ()), *(PRIOR_TOOLS if prior else ()),
+               "--allowedTools", "mcp__sim__move_to", "mcp__sim__done", "mcp__sim__give_up", *(("mcp__sim__grasp", "mcp__sim__release") if A.GRASP_TOOL else ()),
                "--max-turns", str(episodes * max_calls + episodes + 2), "--setting-sources", "", "--no-session-persistence"]
         env = {k_: v for k_, v in os.environ.items() if k_ not in ("ANTHROPIC_API_KEY", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
         t0 = time.time()
@@ -267,7 +262,7 @@ def transfer_preface(src, episodes, max_calls):
             f"Use what you learned in the previous task where it applies.\n\n{scene}\n")
 
 
-def codex_tools(prior):
+def codex_tools():
     """{name: (callable, description, input schema)} of the sim tools for the Codex backend (dexicl.mcp_server, already
     configured through os.environ)."""
     from dexicl import mcp_server as S
@@ -275,20 +270,14 @@ def codex_tools(prior):
     if A.GRASP_TOOL:
         tool_fns["grasp"] = S.grasp
         tool_fns["release"] = S.release
-    if prior and P.EXPERIENCE_TOOLS == "video":
-        tool_fns["retrieve_past_experience"] = S.retrieve_past_experience
-        if P.REFLECT:
-            tool_fns["analyze_failure"] = S.analyze_failure
-    elif prior:
-        tool_fns.update({"retrieve_hand_prior": S.retrieve_hand_prior, "inspect_experience": S.inspect_experience, "replay_fingers": S.replay_fingers, "replay_hand": S.replay_hand})
     specs = {t.name: t for t in S.mcp._tool_manager.list_tools()}
     return {n: (fn, specs[n].description, specs[n].parameters) for n, fn in tool_fns.items()}
 
 
-def resume_trial(out, more, prior_port=None, prior_authkey="vitra-prior", timeout=3600, codex_bin="codex"):
+def resume_trial(out, more, timeout=3600, codex_bin="codex"):
     """Continue a finished Codex trial for `more` episodes in its saved conversation (the agent keeps everything it saw).
     Episodes, steps, observations and results are appended in the same trial directory; trial.json and config.json are
-    updated so the viewer renders all episodes as one trial. The trial settings (task, tools, reflection, ...) are the
+    updated so the viewer renders all episodes as one trial. The trial settings (task, tools, ...) are the
     original ones from mcp.json: __main__ re-executes with them before dexicl.prompts is imported."""
     out = Path(out).resolve()
     t = json.loads((out / "trial.json").read_text())
@@ -300,13 +289,8 @@ def resume_trial(out, more, prior_port=None, prior_authkey="vitra-prior", timeou
     seeds += [seeds[-1] + 2 * i for i in range(1, more + 1)]       # same hand parity, new layouts
     mcp_env = json.loads((out / "mcp.json").read_text())["mcpServers"]["sim"]["env"]
     mcp_env.update({"DEXICL_EPISODE_SEEDS": ",".join(map(str, seeds)), "DEXICL_EPISODE_START": str(n_old + 1)})
-    prior = bool(t.get("prior"))
-    if prior:
-        if prior_port is None:
-            raise SystemExit("this trial used the hand-prior tools: pass --prior-port")
-        mcp_env.update({"DEXICL_PRIOR_PORT": str(prior_port), "DEXICL_PRIOR_AUTHKEY": prior_authkey})
     os.environ.update(mcp_env)
-    tools = codex_tools(prior)
+    tools = codex_tools()
     from dexicl import mcp_server as S
     from dexicl.codex_client import run_codex_trial
     text, img = S.resume_message(more)
@@ -355,7 +339,7 @@ def replay_score(out, seed, side):
         if e.get("episode", 1) != last_ep:
             continue
         if "prior_replay" in e:
-            from dexicl.prior import replay_dense
+            from dexicl.hand_replay import replay_dense
             replay_dense(env, e["prior_replay"]["side"], np.asarray(e["prior_replay"]["q"]), eef=e["prior_replay"].get("eef"))
         elif "targets" in e and "rejected" not in e:
             env.execute(A.dict_to_vec(e["targets"], default=env.cmd))
@@ -378,8 +362,6 @@ if __name__ == "__main__":
     ap.add_argument("--max-calls", type=int, default=MAX_LLM_CALLS)
     ap.add_argument("--partial", action="store_true", help="allow partial targets (transcript behaviour)")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--prior-port", type=int, default=None, help="port of tools/vitra1m/prior_server.py: enables the VITRA-1M hand-prior tools")
-    ap.add_argument("--prior-authkey", default="vitra-prior")
     ap.add_argument("--backend", default="claude", choices=("claude", "codex"), help="claude: `claude -p`; codex: `codex exec` (OpenAI models)")
     ap.add_argument("--episodes", type=int, default=1, help="episodes per trial in one conversation (seeds seed, seed+2, ...)")
     ap.add_argument("--continue-from", default=None, help="finished Codex trial dir whose conversation this trial continues (task transfer; --task sets the new task)")
@@ -390,20 +372,19 @@ if __name__ == "__main__":
     if a.resume:
         if os.environ.get("DEXICL_RESUMING") != "1":     # re-run with the trial's own settings so dexicl.prompts sees them
             env_ = json.loads((Path(a.resume) / "mcp.json").read_text())["mcpServers"]["sim"]["env"]
-            os.environ.update({k_: v for k_, v in env_.items() if k_ not in ("DEXICL_PRIOR_PORT", "DEXICL_PRIOR_AUTHKEY")})
+            os.environ.update(env_)
             os.environ["DEXICL_RESUMING"] = "1"
             os.execv(sys.executable, [sys.executable, "-m", "dexicl.run_trial", *sys.argv[1:]])
-        s = resume_trial(a.resume, a.more, prior_port=a.prior_port, prior_authkey=a.prior_authkey)
+        s = resume_trial(a.resume, a.more)
         print(json.dumps({k_: s.get(k_) for k_ in ("seed", "side", "success", "n_tool_calls", "episodes")}, indent=1))
         sys.exit(0)
     if a.continue_from and os.environ.get("DEXICL_RESUMING") != "1":   # same tool settings as the source conversation
         env_ = json.loads((Path(a.continue_from) / "mcp.json").read_text())["mcpServers"]["sim"]["env"]
-        keep = ("DEXICL_FINGER_SPACE", "DEXICL_PRIOR_PROMPT", "DEXICL_HAND_CAM", "DEXICL_EXPERIENCE_TOOLS", "DEXICL_EXPERIENCE_K",
-                "DEXICL_EXPERIENCE_VIEW", "DEXICL_POSE_WORDS", "DEXICL_REFLECT", "DEXICL_STOP_ON_SUCCESS")
+        keep = ("DEXICL_FINGER_SPACE", "DEXICL_HAND_CAM", "DEXICL_POSE_WORDS", "DEXICL_STOP_ON_SUCCESS")
         os.environ.update({k_: v for k_, v in env_.items() if k_ in keep})
         os.environ["DEXICL_TASK"] = a.task or env_["DEXICL_TASK"]
         os.environ["DEXICL_RESUMING"] = "1"
         os.execv(sys.executable, [sys.executable, "-m", "dexicl.run_trial", *sys.argv[1:]])
     s = run_trial(a.out, a.seed, a.side, a.k, a.model, a.demo_dir, a.max_calls, a.effort, not a.partial, dry_run=a.dry_run,
-                  prior_port=a.prior_port, prior_authkey=a.prior_authkey, backend=a.backend, episodes=a.episodes, continue_from=a.continue_from)
+                  backend=a.backend, episodes=a.episodes, continue_from=a.continue_from)
     print(json.dumps({k_: v for k_, v in s.items() if k_ in ("seed", "side", "k", "success", "n_tool_calls", "usage", "wall_s", "returncode")}, indent=1))

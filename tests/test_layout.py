@@ -30,7 +30,7 @@ class Layout(unittest.TestCase):
 
     def test_named_files_exist(self):
         missing = [f"{f}: {p}" for f in files(".py", ".sh", ".sbatch", ".md", ".html") for p in PATH.findall((ROOT / f).read_text())
-                   if p not in OTHER_REPOS and not p.startswith(("tools/vitra1m/", "tools/sim/")) and not (ROOT / p).exists()]
+                   if p not in OTHER_REPOS and not (ROOT / p).exists()]
         self.assertEqual(missing, [])
 
     def test_modules_exist(self):

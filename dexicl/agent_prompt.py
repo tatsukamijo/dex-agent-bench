@@ -14,7 +14,6 @@ import re
 from . import prompts as P
 
 BANNED = ("move_to", "approver", "tiled", "tiles", "<side>_x", "left_x", "right_x")     # tool-calling vocabulary that must not leak in
-EXPERIENCE_WORDS = ("experience", "clip")
 
 
 def scene_paragraph():
@@ -52,26 +51,20 @@ Things that have cost earlier sessions time:
 """
 
 
-def _check(text, experience):
+def _check(text):
     low = text.lower()
     bad = [w for w in BANNED if w in low]
     assert not bad, f"tool-calling vocabulary in the coding-agent prompt: {bad} (check the task's scene paragraph)"
-    if not experience:
-        assert not [w for w in EXPERIENCE_WORDS if w in low], "experience text in a prompt without the experience database"
     return text
 
 
-def zero_shot_prompt(instruction, sim_time, session_wall_s, episodes=1, experience=False, queries=40, robot=None, same_scene=False, internet=False):
+def zero_shot_prompt(instruction, sim_time, session_wall_s, episodes=1, robot=None, same_scene=False, internet=False):
     """robot: (one-line description for the first sentence, the closing 'Robot:' paragraph) of another rig; default the Franka + Sharpa rig."""
     mins = int(session_wall_s // 60)
     more = ""
     if episodes > 1:
         more = (f"\nThis session has {episodes} episodes: when one ends it is scored, " + ("the scene and the robot are put back in the same starting state" if same_scene else "the scene comes back with a new object layout") + ", and "
                 "the next begins with its own time budget. Your files stay.\n")
-    exp = ""
-    if experience:
-        exp = (f"\n/workspace/client_experience (see its README.md) holds a searchable record of clips of human hands doing everyday "
-               f"tasks, with their 3D hand motion; each query counts against {queries} experience queries per episode.\n")
     what, about = robot or ("two-armed robot with five-fingered hands", FRANKA_SHARPA)
     net = INTERNET if internet else ""
     text = f"""You are operating a simulated {what}. Complete the task below.
@@ -86,10 +79,10 @@ it, and `r.budget()` shows what is left. The session is limited to about {mins} 
 
 Call `r.done(summary, hindsight)` when the task is complete, or `r.give_up(reason, hindsight)` if it cannot be
 completed. The task's scorer judges the scene as it stands at that moment, or when the time runs out.
-{more}{exp}
+{more}
 {about}
 """
-    _check(text.replace(instruction, "") if robot else text, experience)     # another benchmark's instruction is not ours to vet
+    _check(text.replace(instruction, "") if robot else text)     # another benchmark's instruction is not ours to vet
     return text
 
 
@@ -122,7 +115,7 @@ about 0.6 m from its base. Cameras: one above and behind the arms looking down a
 
 
 def policy_prompt(instruction, practice_time, n_eval, eval_sim_time, eval_wall_s, session_wall_s, episodes=0, episode_sim_time=180.0,
-                  feedback="full", experience=False, queries=40):
+                  feedback="full"):
     mins = int(session_wall_s // 60)
     score_line = {"full": "`r.score()` tells you how the task's scorer judges the scene at that moment, with the quantities it looks at.",
                   "success": "`r.score()` tells you whether the task's scorer counts the scene as a success at that moment.",
@@ -131,11 +124,6 @@ def policy_prompt(instruction, practice_time, n_eval, eval_sim_time, eval_wall_s
     if episodes > 0:
         test = (f"\nAfter practice you also get {episodes} test episode(s) that you drive yourself: fixed layouts, {episode_sim_time:.0f} s of "
                 "simulated time each, no reset and no scoring feedback. They are reported next to the policy's result, not instead of it.\n")
-    exp = ""
-    if experience:
-        exp = (f"\nOptional: /workspace/client_experience holds a searchable record of clips of human hands doing everyday tasks, with their "
-               f"3D hand motion (read its README.md). It can suggest how a person grasps something; it is not required, and each query "
-               f"counts against {queries} experience queries per episode.\n")
     text = f"""You are programming a simulated two-armed robot with five-fingered hands. Your deliverable is a Python program,
 /workspace/policy.py, that performs the task below by itself.
 
@@ -169,7 +157,7 @@ three fresh practice layouts exactly as the evaluation will and prints each scor
 The whole session is limited to about {mins} minutes of wall-clock time and can end without warning when that is used
 up. Whatever /workspace/policy.py contains at that moment is what gets evaluated, so get a complete policy in place
 early, even a weak one, and keep that file runnable while you improve it.
-{exp}
+
 # What a good policy looks like
 
 It finds the object itself in every episode. Layouts differ in object position and orientation and in table height, so
@@ -205,7 +193,7 @@ Give motions that begin a new step a `note=` of a sentence saying what you see a
 watch the replay with these notes; servo ticks inside a loop do not need them.
 
 {ROBOT}"""
-    return _check(text, experience)
+    return _check(text)
 
 
 KICKOFF = "Begin. Read /workspace/client/README.md, then look at the robot and the scene."

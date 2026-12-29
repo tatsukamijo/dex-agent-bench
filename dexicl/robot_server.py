@@ -20,7 +20,7 @@ Prints "ROBOT ready on 127.0.0.1:<port>".
 
 Switches (all recorded in the trial's config.json by run_agent_trial): DEXICL_FEEDBACK=full|success|none (what score and
 the end of an episode report), DEXICL_AGENT_IMG (camera side in pixels), DEXICL_AGENT_DEPTH=1|0, DEXICL_AGENT_CAMERA_INFO=1|0,
-DEXICL_AGENT_CONTACTS=named|none. The experience database (DEXICL_PRIOR_PORT) is optional and off by default.
+DEXICL_AGENT_CONTACTS=named|none.
 """
 import argparse, io, json, math, os, time, traceback
 from multiprocessing.connection import Listener
@@ -51,8 +51,6 @@ EPISODE_SEEDS = _ints("DEXICL_EPISODE_SEEDS", os.environ.get("DEXICL_SEED", "1")
 PRACTICE_SEEDS = _ints("DEXICL_PRACTICE_SEEDS", "201,203,205,207,209,211,213,215")  # cycled; keep disjoint from test / eval seeds
 PRACTICE_TIME = float(os.environ.get("DEXICL_PRACTICE_SIM_TIME", "0"))               # simulated seconds for the whole practice phase
 SIM_TIME = float(os.environ.get("DEXICL_EPISODE_SIM_TIME", "180"))                   # simulated seconds per test episode
-MAX_QUERIES = int(os.environ.get("DEXICL_EPISODE_QUERIES", "40"))                   # experience queries per episode
-PRIOR_PORT = os.environ.get("DEXICL_PRIOR_PORT")
 FEEDBACK = os.environ.get("DEXICL_FEEDBACK", "full")                                 # full | success | none
 RUNNER_KEY = os.environ.get("DEXICL_RUNNER_KEY")                                     # authorizes `advance` and `finalize` (the harness, not the agent)
 GATED = os.environ.get("DEXICL_GATED", "0") == "1"                                   # test episodes start only on `advance` (policy evaluation)
@@ -125,8 +123,8 @@ class RobotService:
         self.episode, self.ep_results, self.ended, self.waiting, self.finalizing = 1, [], False, False, False
         self.seeds_used, self.phases_used = [], []
         self.practice_used, self.practice_i, self.test_i = 0.0, 0, 0
-        self.ep_time, self.ep_queries, self.n_cmds = 0.0, 0, 0
-        self.priors, self.fp, self.client = {}, None, None
+        self.ep_time, self.n_cmds = 0.0, 0
+        self.fp = None
         self.log = open(TRIAL_DIR / "steps.jsonl", "a")
         self._reset(self._next_seed(), first=True)
 
@@ -178,7 +176,7 @@ class RobotService:
         self.tracker.reset()
         self.seed = seed
         self.seeds_used.append(seed); self.phases_used.append(self.phase)
-        self.ep_time, self.ep_queries, self.ticks = 0.0, 0, 0
+        self.ep_time, self.ticks = 0.0, 0
         self.ep_wall0 = time.time()                                    # wall clock of the episode (thinking included)
         self.targets = {s: {"arm": self.env.data.qpos[self.env.arm_qadr[s]].copy(), "hand": np.zeros(22)} for s in A.SIDES}
         name = "server_obs_0000" if first else f"obs_e{self.episode:02d}_0000"
@@ -229,7 +227,7 @@ class RobotService:
             traceback.print_exc(); metrics = {"success": False, "scoring_error": f"{type(ex).__name__}: {ex}"}
         res = {"reason": reason, "episode": self.episode, "phase": self.phase, "seed": self.seed, "side": SIDE, "sim_time": round(self.ep_time, 2),
                "wall_s": round(time.time() - self.ep_wall0, 1),
-               "queries": self.ep_queries, "commands": self.n_cmds, "object_init": getattr(e, "object_init", None), **metrics, **(extra or {})}
+               "commands": self.n_cmds, "object_init": getattr(e, "object_init", None), **metrics, **(extra or {})}
         self.ep_results.append(res)
         (TRIAL_DIR / f"result_e{self.episode:02d}.json").write_text(json.dumps(res, indent=1))
         self._log({"episode_end": reason, "success": bool(res.get("success")), "call": self.n_cmds, "seed": self.seed})
@@ -318,14 +316,12 @@ class RobotService:
              "sim_time_used": round(self.ep_time, 2), "sim_time_left": round(self._left(), 2),
              "practice_sim_time": PRACTICE_TIME, "practice_sim_time_used": round(self.practice_used, 2),
              "sim_time_per_episode": SIM_TIME, "test_episode": self.test_i if self.phase == "test" else 0, "n_test_episodes": len(EPISODE_SEEDS)}
-        if PRIOR_PORT:
-            b.update({"queries_used": self.ep_queries, "queries_per_episode": MAX_QUERIES})
         return b
 
     def _fp(self):
         if self.fp is None:
-            from dexicl.prior import FingerPrior
-            self.fp = FingerPrior(self.env)
+            from dexicl.fingertips import FingertipIK
+            self.fp = FingertipIK()
         return self.fp
 
     def fingertips(self, s):
@@ -658,74 +654,6 @@ class RobotService:
     def joints_to_tips(self, side, hand_q):
         return {"fingertips_m": self._fp().tips_from_q(side, np.asarray(hand_q, float)).round(4).tolist()}
 
-    # ---------------- experience (optional) ----------------
-    def _client(self):
-        if self.client is None:
-            from dexicl.prior import PriorClient
-            self.client = PriorClient(PRIOR_PORT, os.environ.get("DEXICL_PRIOR_AUTHKEY", "vitra-prior"))
-        return self.client
-
-    def _query(self):
-        if self.ended:
-            return {"error": "the session with the robot has ended"}
-        if self.ep_queries >= MAX_QUERIES:
-            return {"error": f"experience query budget of {MAX_QUERIES} per episode exhausted"}
-        self.ep_queries += 1
-        return None
-
-    def _register(self, hits, side):
-        out = []
-        for h in hits:
-            pid = f"P{len(self.priors) + 1}"
-            f = self._client().get(h["episode"], h["hand"])
-            kf = self._fp().tips_keyframes(side, f["joints"], f["kept"], f["fps"], human_hand=h["hand"], segment="all")
-            rec = {"id": pid, "episode": h["episode"], "hand": h["hand"], "text": h["text"], "score": round(float(h.get("score", 0)), 3),
-                   "duration_s": h.get("duration_s"), "n_frames": h.get("n_frames"), "tip_aperture_cm": h.get("tip_aperture_cm"),
-                   "tips_keyframes": np.round(kf, 4).tolist(), "offset": h.get("offset"), "row": h.get("row")}
-            self.priors[pid] = rec; out.append(rec)
-        return out
-
-    def search(self, instruction, hand, k):
-        if (err := self._query()): return err
-        side = SIDE if SIDE in A.SIDES else "right"
-        hits = self._client().search(instruction, hand=hand or None, k=int(k))
-        recs = self._register(hits, side)
-        self._log({"retrieve": instruction, "hand": hand, "hits": [{k: v for k, v in r.items() if k != "row"} for r in recs]})
-        return {"hits": [{k: v for k, v in r.items() if k != "row"} for r in recs], **self.budget()}
-
-    def trajectory(self, pid):
-        if (err := self._query()): return err
-        h = self.priors.get(pid)
-        if h is None: return {"error": f"unknown id {pid!r}"}
-        side = SIDE if SIDE in A.SIDES else "right"
-        f = self._client().get(h["episode"], h["hand"])
-        tips, gap = self._fp().tips_trajectory(side, f["joints"], f["kept"], f["fps"], human_hand=h["hand"])
-        q = self._fp().sequence(side, f["joints"], f["kept"], f["fps"], human_hand=h["hand"])
-        dR, dt = self._fp().hand_motion(side, f["wrist_R"], f["wrist_t"], f["kept"], f["fps"], human_hand=h["hand"])
-        T = min(len(q), len(dR))
-        self._log({"inspect": pid, "what": "trajectory"})
-        return {"id": pid, "dt": self._fp().control_dt, "tips": np.round(tips[:T], 4).tolist(), "gap_cm": np.round(gap[:T], 2).tolist(),
-                "hand_q": np.round(q[:T], 4).tolist(), "wrist_dR": np.round(dR[:T], 5).tolist(), "wrist_dt": np.round(dt[:T], 4).tolist(), **self.budget()}
-
-    def frames(self, pid, n=6):
-        if (err := self._query()): return err
-        h = self.priors.get(pid)
-        if h is None: return {"error": f"unknown id {pid!r}"}
-        r = self._client().sheet(h["row"], n=int(n))
-        if "error" in r: return r
-        (TRIAL_DIR / f"clip_{pid}_{h['episode']}.jpg").write_bytes(r["jpeg"])
-        self._log({"inspect": pid, "what": "video", "frames": r["frames"]})
-        return {"id": pid, "jpeg": r["jpeg"], "frames": r["frames"], **self.budget()}
-
-    def neighbors(self, pid):
-        if (err := self._query()): return err
-        h = self.priors.get(pid)
-        if h is None: return {"error": f"unknown id {pid!r}"}
-        side = SIDE if SIDE in A.SIDES else "right"
-        recs = self._register(self._client().neighbors(h["row"], h["hand"], n=2), side)
-        self._log({"inspect": pid, "what": "neighbors", "hits": [{k: v for k, v in r.items() if k != "row"} for r in recs]})
-        return {"hits": [{k: v for k, v in r.items() if k != "row"} for r in recs], **self.budget()}
-
     # ---------------- dispatch ----------------
     def spec(self):
         sp = {"protocol_version": PROTOCOL_VERSION, "task": TASK, "side": SIDE, "instruction": self.env.instruction, "control_dt": CONTROL_DT,
@@ -735,7 +663,7 @@ class RobotService:
               "arm_torque_limit": list(getattr(self.mod, "FORCE", [])), "arm_home_q": {s: (self.home[s].tolist() if self.home[s] is not None else None) for s in A.SIDES},
               "grasp_site_in_hand_frame": [0.05, 0.0, 0.06], "image_size": IMG,
               "hand_joint_kp": self.tracker.kp[A.SIDES[-1]].round(3).tolist(), "fingertip_force_max_N": FC.FORCE_MAX, "depth": DEPTH, "feedback": FEEDBACK,
-              "experience": bool(PRIOR_PORT), **self.budget()}
+              **self.budget()}
         if CAMERA_INFO:
             sp["camera_intrinsics"] = self.camera_intrinsics()
         return sp
@@ -766,11 +694,6 @@ class RobotService:
             if op == "done":
                 return self._end_episode("done", {"summary": req.get("summary", ""), "hindsight": req.get("hindsight", "")})
             return self._end_episode("give_up", {"give_up_reason": req.get("reason", ""), "hindsight": req.get("hindsight", "")})
-        if not PRIOR_PORT: return {"error": f"unknown op {op!r}"}
-        if op == "search": return self.search(req["instruction"], req.get("hand", ""), req.get("k", 5))
-        if op == "trajectory": return self.trajectory(req["prior_id"])
-        if op == "frames": return self.frames(req["prior_id"], req.get("n", 6))
-        if op == "neighbors": return self.neighbors(req["prior_id"])
         return {"error": f"unknown op {op!r}"}
 
 

@@ -17,7 +17,7 @@ T=${1:?task}; TAG=${2:?tag}; TRAIN=${3:?training demos}; MODEL=${4:-gpt-6-astra}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:$HOME/.pixi/envs/nodejs/bin:/share/apps/apptainer/bin:$PATH APPTAINER_CACHEDIR=/scratch/tk3817/.apptainer
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local}
+export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local}
 mkdir -p "$DEXICL_YAM_WS_ROOT"
 O=$SIM/runs/pcp/$T/$TAG; mkdir -p "$O"
 trap 'find "$DEXICL_YAM_WS_ROOT" "$O" "$SIM/runs/agent_trials/rc-$T/${TAG}_writer" -name auth.json -path "*home*" -delete 2>/dev/null' EXIT

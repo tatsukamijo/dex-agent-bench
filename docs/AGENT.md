@@ -61,8 +61,6 @@ Protocol 1 gave none of the first four: its agent fitted the fixed camera by han
   rebuilds the scene. (The first protocol-1 trial was stuck in episode 1 by an IK failure inside the episode end.)
 * The message at an episode boundary reaches the agent (`obs.message`, `obs.feedback`); in protocol 1 it was
   overwritten by the next observation's text.
-* The experience database is off unless `--prior-port` is given; its client lives in `clients/mujoco_experience/` and is
-  only mounted then. The prompt does not mention it otherwise.
 * The agent's and Codex's login files are copied into the container's home at launch and deleted when the session
   ends, before the policy is evaluated. The agent can still read them while it runs.
 
@@ -83,7 +81,7 @@ Protocol 1 gave none of the first four: its agent fitted the fixed camera by han
 ## Checks (no agent, one process; fine on a login node)
 
 ```bash
-export DEXICL_TASK=pick MUJOCO_GL=egl VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$PWD
+export DEXICL_TASK=pick MUJOCO_GL=egl PYTHONPATH=$PWD
 python tools/agent_harness_check.py /scratch/$USER/claude_tmp/agent_check   # calibration vs ground truth, guarded moves, phases, error survival, exact replay
 python tools/agent_eval_check.py /scratch/$USER/claude_tmp/agent_eval       # the reference solution through the policy-mode evaluation path
 python tools/agent_force_check.py /scratch/$USER/claude_tmp/agent_force     # fingertip force control: tracking, a force-held lift, exact replay

@@ -16,7 +16,7 @@ SIM=/scratch/tk3817/sim/dex_icl_vlm; T=${1:?task}; LAYOUTS=${2:?layouts}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
+export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
 export DEXICL_YAM_RENDER_HW=720x1280 DEXICL_YAM_REPLAY_DIAG=$SIM/experiments/genvid/frame_hook.py
 mkdir -p "$DEXICL_YAM_WS_ROOT"; HOLD=$DEXICL_YAM_WS_ROOT/hold.steps.jsonl
 python3 -c "import json; print(json.dumps({'cmd': [float('nan')] * 56, 'ticks': 20}))" > $HOLD

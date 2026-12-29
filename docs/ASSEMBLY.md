@@ -42,6 +42,5 @@ Metrics (`AssemblyEnv.metrics`): `peg_end_to_socket_bottom_cm`, `peg_in_socket`,
 
 ## Running
 
-Inside the workbench allocation: `bash <scratchpad>/analysis/run_task_on_workbench.sh assembly <tag> <prior 1|0> [seed]
-[episodes]`; or `slurm/prior_trials.sbatch assembly <tag> 0 "1" <prior> gpt-6-astra codex`. The task is bimanual
-(`--side bimanual`).
+`DEXICL_TASK=assembly python -m dexicl.run_trial --out runs/trials/assembly_1 --seed 1 --backend codex --model gpt-6-astra`. The task is
+bimanual (`--side bimanual`, the default); the seed sets the layout.

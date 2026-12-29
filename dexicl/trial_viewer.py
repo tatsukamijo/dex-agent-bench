@@ -6,7 +6,7 @@ fingertip forces, the observation image the agent received). Also an index page 
     python -m dexicl.trial_viewer --index <batch_dir>      # writes <batch_dir>/index.html linking the viewers
 Needs the task env (DEXICL_TASK) and a GL context (run on a compute node with MUJOCO_GL=egl).
 """
-import argparse, base64, html, json, math, os, re, sys
+import argparse, base64, html, json, math, os
 from pathlib import Path
 import numpy as np
 
@@ -34,11 +34,9 @@ def _camera(task, side, env):
     return cam
 
 
-CLIP_DIR = Path(os.environ.get("VITRA_ROOT", "/scratch/tk3817/vitra")) / "outputs/vitra1m_viz/cache"   # tools/vitra1m/render_clips.py
-PANEL_W = 640
 HEADER_H, FOOTER_H = 40, 70
 COMP_H = int(270 * TP_W / 768)
-BG, PANEL_BG, CARD_BG, TXT, MUTED, ACCENT, OK, BAD = (14, 14, 18), (22, 24, 30), (32, 35, 44), (235, 238, 245), (150, 158, 172), (76, 155, 255), (60, 207, 122), (255, 92, 92)
+BG, TXT, MUTED, ACCENT, OK, BAD = (14, 14, 18), (235, 238, 245), (150, 158, 172), (76, 155, 255), (60, 207, 122), (255, 92, 92)
 
 
 class FrameSink:
@@ -72,8 +70,7 @@ class FrameSink:
 
 
 class Recorder:
-    """Composes one video frame per control step: left = third-person view over the agent's three cameras; right = the human
-    clips the agent retrieved in this episode (looping), the followed one highlighted; header = episode k/N, call, time,
+    """Composes one video frame per control step: the third-person view over the agent's three cameras; header = episode k/N, call, time,
     score so far; footer = the agent's note and fingertip contacts."""
 
     def __init__(self, env, task, side, composite, n_episodes=1, out_path=None):
@@ -93,53 +90,14 @@ class Recorder:
         self.frames = FrameSink(out_path) if out_path else []  # streamed to disk when the output path is known up front
         self.episode, self.ep_results = 1, []
         self.call, self.note, self.status = 0, "", ""
-        self.agent = ""                                        # "Claude Opus 5.5 (claude) · pick · fingertip actions · ..."
-        self.hits, self.query, self.active = [], "", None     # retrieved clips of the current episode
-        self.show_panel = True                                 # right-hand "retrieved human experience" panel: only for trials with the prior tools
-        self.clip_cache = {}
         self.Image, self.Draw = Image, ImageDraw
         try:
             self.font = ImageFont.load_default(size=15); self.font_b = ImageFont.load_default(size=19); self.font_s = ImageFont.load_default(size=13)
         except TypeError:
             self.font = self.font_b = self.font_s = ImageFont.load_default()
 
-    # ---- retrieved clips ----
-    def _clip(self, episode_name):
-        if episode_name not in self.clip_cache:
-            f = CLIP_DIR / f"{episode_name}.mp4"
-            arr = None
-            if f.exists():
-                try:
-                    import imageio.v3 as iio
-                    arr = iio.imread(f)
-                except Exception:
-                    arr = None
-            self.clip_cache[episode_name] = arr
-        return self.clip_cache[episode_name]
-
-    def _sheet(self, path):
-        """The contact sheet the agent actually received (retrieve_past_experience saves it as exp_<id>_<episode>.jpg)."""
-        if not path:
-            return None
-        if path not in self.clip_cache:
-            img = None
-            try:
-                if Path(path).exists():
-                    img = self.Image.open(path).convert("RGB")
-            except Exception:
-                img = None
-            self.clip_cache[path] = img
-        return self.clip_cache[path]
-
-    def set_retrieval(self, query, hits):
-        self.query = query
-        self.hits = [{**h, "t0": len(self.frames)} for h in hits[:5]]
-        for h in self.hits:
-            self._clip(h["episode"])
-
     def new_episode(self, episode):
         self.episode = episode
-        self.hits, self.query, self.active = [], "", None
 
     # ---- drawing ----
     def _text(self, d, xy, txt, font=None, fill=TXT):
@@ -148,55 +106,6 @@ class Recorder:
     def _wrap(self, txt, width_chars):
         import textwrap
         return textwrap.wrap(txt, width_chars)
-
-    def _panel(self, t_frame):
-        H = TP_H + COMP_H
-        im = self.Image.new("RGB", (PANEL_W, H), PANEL_BG); d = self.Draw.Draw(im)
-        self._text(d, (14, 10), "Retrieved human experience", self.font_b)
-        if not self.hits:
-            self._text(d, (14, 40), "none retrieved yet in this episode", fill=MUTED)
-            return im
-        q = self._wrap("query: “" + self.query + "”", 72)
-        self._text(d, (14, 36), q[0], self.font_s, fill=MUTED)
-        y0 = 58
-        cols = 2 if len(self.hits) > 2 else 1
-        rows = -(-len(self.hits) // cols)
-        cell_w = (PANEL_W - 12) // cols
-        cell_h = (H - y0 - 6) // rows
-        th_h = cell_h - 62                               # thumbnail above three text lines (label may wrap to two)
-        for k, h in enumerate(self.hits):
-            cx = 8 + (k % cols) * cell_w; cy = y0 + (k // cols) * cell_h
-            active = (self.active is not None and h.get("id") == self.active)
-            d.rectangle([cx, cy, cx + cell_w - 6, cy + cell_h - 6], fill=CARD_BG, outline=ACCENT if active else (50, 54, 66), width=3 if active else 1)
-            arr = self._clip(h["episode"])
-            sheet = self._sheet(h.get("sheet_path"))
-            if sheet is not None:                         # show exactly what the agent received, not the rendered clip
-                sc = min((cell_w - 18) / sheet.width, th_h / sheet.height)
-                sh = sheet.resize((max(1, int(sheet.width * sc)), max(1, int(sheet.height * sc))))
-                im.paste(sh, (cx + 6 + ((cell_w - 18) - sh.width) // 2, cy + 6))
-            elif arr is not None:
-                fr = arr[(t_frame - h["t0"]) % len(arr)]
-                clip = self.Image.fromarray(fr)
-                sc = min((cell_w - 18) / clip.width, th_h / clip.height)
-                clip = clip.resize((max(1, int(clip.width * sc)), max(1, int(clip.height * sc))))
-                im.paste(clip, (cx + 6 + ((cell_w - 18) - clip.width) // 2, cy + 6))
-            else:
-                d.rectangle([cx + 6, cy + 6, cx + cell_w - 12, cy + 6 + th_h], fill=(40, 42, 50))
-                self._text(d, (cx + 16, cy + th_h // 2), "clip not rendered", self.font_s, fill=MUTED)
-            ty = cy + 6 + th_h + 4
-            label = f"{h.get('id', '')}  “{h.get('text', '')}”"
-            for li, line in enumerate(self._wrap(label, 38 if cols == 2 else 76)[:2]):
-                self._text(d, (cx + 8, ty + 16 * li), line, self.font_s, fill=ACCENT if active else TXT)
-            meta = f"{h.get('hand', '')} hand"
-            if h.get("duration_s") is not None:
-                meta += f" · {h['duration_s']} s"
-            a = h.get("tip_aperture_cm")
-            if a:
-                meta += f" · gap {a[0]}→{a[1]}→{a[2]} cm"
-            if active:
-                meta = "▶ following  · " + meta
-            self._text(d, (cx + 8, ty + 33), meta[:60], self.font_s, fill=ACCENT if active else MUTED)
-        return im
 
     def grab(self, env=None):
         env = env or self.env
@@ -208,19 +117,15 @@ class Recorder:
         if self.tp is not None:
             self.tp.update_scene(env.data, camera=self.cam)
             tp = self.Image.fromarray(self.tp.render())
-        W = TP_W + (PANEL_W if self.show_panel else 0); H = HEADER_H + TP_H + COMP_H + FOOTER_H
+        W = TP_W; H = HEADER_H + TP_H + COMP_H + FOOTER_H
         frame = self.Image.new("RGB", (W, H), BG)
         frame.paste(tp, (0, HEADER_H)); frame.paste(comp, (0, HEADER_H + TP_H))
-        if self.show_panel:
-            frame.paste(self._panel(len(self.frames)), (TP_W, HEADER_H))
         d = self.Draw.Draw(frame)
         # header: episode k/N, call, time, score so far
         self._text(d, (14, 9), f"Episode {self.episode}/{self.n_episodes}", self.font_b, fill=ACCENT)
         self._text(d, (200, 12), f"call {self.call}   t = {env.step_count * 0.1:5.1f} s", self.font)
         score = " ".join(["ok" if r else "x" for r in self.ep_results] + ["-"] * (self.n_episodes - len(self.ep_results)))
         self._text(d, (430, 12), "episodes: " + score, self.font, fill=MUTED)
-        if self.agent and self.show_panel:                 # which agent produced this rollout, on every frame
-            self._text(d, (TP_W + 14, 12), "agent: " + self.agent, self.font, fill=TXT)
         if self.status:                                    # episode result badge over the third-person view
             col = OK if "SUCCESS" in self.status else BAD if "FAIL" in self.status else TXT
             w = int(d.textlength(self.status, font=self.font_b)) + 16
@@ -229,7 +134,7 @@ class Recorder:
         # footer: note + contacts
         y = HEADER_H + TP_H + COMP_H
         d.rectangle([0, y, W, H], fill=(18, 18, 24))
-        for i, line in enumerate(self._wrap(self.note or "", 150 if self.show_panel else 76)[:2]):
+        for i, line in enumerate(self._wrap(self.note or "", 76)[:2]):
             self._text(d, (14, y + 8 + 19 * i), line, self.font, fill=(215, 228, 255))
         sides = (self.side,) if self.side in A.SIDES else A.SIDES
         contact = "not measured in this simulator" if not hasattr(env, "fingertip_forces") else "  ".join(f"{sd}: " + (", ".join(f"{f} {v:.0f} N" for f, v in env.fingertip_forces(sd).items() if v > 0.5) or "no contact") for sd in sides)
@@ -310,7 +215,7 @@ def _rs_hook(env, entry, i):
 
 def _rs_hold(env, entry, seconds=1.0):
     """The 1 s hold of the joint targets at the end of an episode, tick by tick with the hook."""
-    from dexicl.robot_server import step_targets, CONTROL_DT as RS_DT
+    from dexicl.robot_server import CONTROL_DT as RS_DT
     from dexicl.mw_env import PHYSICS_DT as _PDT
     for i in range(int(round(seconds / RS_DT))):
         _rs_step(env, entry, env._rs_targets, env._rs_targets, int(round(RS_DT / _PDT)))
@@ -330,18 +235,12 @@ def replay_and_record(tdir, t):
     ep_seeds = t.get("episode_seeds") or [t["seed"]]
     env.reset(seed=ep_seeds[0], side=t["side"])
     rec = Recorder(env, TASK, t["side"], composite, n_episodes=len(ep_seeds), out_path=tdir / "rollout.mp4")
-    model = t.get("model", "?"); backend = t.get("backend", "claude")
-    pretty = {"claude-opus-5-5": "Claude Opus 5.5", "claude-fable-5-1": "Claude Fable 5.1", "claude-sonnet-5-5": "Claude Sonnet 5.5", "gpt-6-astra": "GPT-6 Astra"}.get(model, model)
-    rec.agent = (f"{pretty} ({backend}) · {t.get('task', TASK)} · {'fingertip' if t.get('finger_space') == 'tips' else 'joint'} actions"
-                 + (f" · prior tools, {t.get('prior_prompt')} prompt" if t.get("prior") else " · no prior tools") + f" · k={t.get('k', 0)}")
     try:
         from dexicl.run_trial import scene_version
         if t.get("scene_version") and t["scene_version"] != scene_version():
-            rec.agent += "  [replayed with a newer scene definition]"
             print("note: scene files changed since this trial ran; cameras/observations in the video may differ from what the agent saw")
     except Exception:
         pass
-    rec.show_panel = bool(t.get("prior"))             # no retrieval in this trial: no panel, the video is just the robot views
     rec.note = "episode start: initial scene"
     rec.grab(); rec.hold(FPS)                       # 1 s on the initial scene
     entries = [json.loads(l) for l in open(tdir / "steps.jsonl")] if (tdir / "steps.jsonl").exists() else []
@@ -364,7 +263,7 @@ def replay_and_record(tdir, t):
             rec.status = f"episode {e['episode']}: " + ("SUCCESS" if m.get("success") else "FAIL") + f" ({e['episode_end']})"
             rec.note = rec.status + (f"  · can clearance {m['clearance'] * 100:.1f} cm, held {m.get('held')}" if "clearance" in m else "") \
                 + (f"  · digits {m['pressed']}, unlocked {m.get('unlocked')}" + (f", {m['failed']}" if m.get("failed") else "") if "pressed" in m else "")
-            rec.active = None; rec.grab(); rec.hold(FPS * 2)
+            rec.grab(); rec.hold(FPS * 2)
             info["kind"] = "episode_end"; info["metrics"] = m
             if e["episode"] < len(ep_seeds):
                 env.reset(seed=ep_seeds[e["episode"]], side=t["side"])
@@ -378,10 +277,8 @@ def replay_and_record(tdir, t):
             info["step1"] = env.step_count; info["f1"] = len(rec.frames); info["forces"] = {sd: {} for sd in A.SIDES}; info["success_now"] = bool(m.get("success"))
             infos.append(info); continue
         note = e.get("note", "")
-        m_id = re.search(r"\b(P\d+)\b", note or "")
-        rec.active = m_id.group(1) if m_id else None
         if "cmd" in e:                                 # coding-agent mode: raw joint targets over `ticks` control ticks
-            from dexicl.robot_server import step_targets, CONTROL_DT as RS_DT
+            from dexicl.robot_server import CONTROL_DT as RS_DT
             if not hasattr(env, "_rs_targets"):
                 env._rs_targets = {s: {"arm": env.data.qpos[env.arm_qadr[s]].copy(), "hand": np.zeros(22)} for s in A.SIDES}
             goal = {s: {"arm": np.asarray(e["cmd"][f"{s}_arm"], float), "hand": np.asarray(e["cmd"][f"{s}_hand"], float)} for s in A.SIDES}
@@ -409,25 +306,15 @@ def replay_and_record(tdir, t):
             env._rs_tracker.set_targets(e["force_targets"])
             ft = "; ".join(f"{sd}: " + ", ".join(f"{f} {v:g} N" for f, v in d.items()) for sd, d in e["force_targets"].items()) or "off"
             rec.note = "fingertip force targets: " + ft; info["kind"] = "note"; rec.grab()
-        elif "note" in e and not any(k in e for k in ("cmd", "targets", "prior_replay", "rejected", "episode_end", "retrieve", "inspect")):
+        elif "note" in e and not any(k in e for k in ("cmd", "targets", "prior_replay", "rejected", "episode_end")):
             rec.note = e["note"]; info["kind"] = "note"; rec.grab()      # coding-agent free-text note, no motion
         elif "rejected" in e:
             rec.note = "REJECTED: " + e["rejected"]; info["kind"] = "rejected"; rec.grab(); rec.hold(FPS // 2)
-        elif "inspect" in e:
-            rec.note = f"inspect {e['inspect']}: {e.get('what')}" + (f" \u2192 {len(e['hits'])} clips" if e.get("hits") else ""); info["kind"] = "retrieve"
-            if e.get("hits"):
-                rec.hits = rec.hits + [{**h, "t0": len(rec.frames)} for h in e["hits"][:5 - len(rec.hits)]]
-            rec.grab(); rec.hold(FPS // 2)
-        elif "retrieve" in e:
-            rec.set_retrieval(e["retrieve"], [{**h, "sheet_path": str(tdir / h["sheet"]) if h.get("sheet") else None} for h in e.get("hits", [])])
-            rec.note = (e.get("tool") or "retrieve_hand_prior") + ": “" + e["retrieve"] + f"” → {len(e.get('hits', []))} clips"; info["kind"] = "retrieve"
-            if e.get("analysis"):                      # analyze_failure (DEXICL_REFLECT): show the agent's own failure analysis
-                rec.note = "failure analysis: " + e["analysis"]["what_happened"] + " Cause: " + e["analysis"]["cause"] + " → search “" + e["retrieve"] + "”"
-            rec.grab(); rec.hold(FPS)
-        elif "prior_replay" in e:
-            from dexicl.prior import replay_dense
+        elif "retrieve" in e or "inspect" in e:         # older logs: a search of the human-clip database, no motion
+            rec.note = "search: " + str(e.get("retrieve") or e["inspect"]); info["kind"] = "note"; rec.grab()
+        elif "prior_replay" in e:                        # older logs: finger motion taken from a human clip
+            from dexicl.hand_replay import replay_dense
             pr = e["prior_replay"]
-            rec.active = pr["id"]
             rec.note = f"{'replay_hand' if pr.get('kind') == 'hand' else 'replay_fingers'} {pr['id']} ({pr['segment']}, x{pr['speed']}): " + note
             prev = env.cmd.copy()
             q = np.asarray(pr["q"], dtype=float)
@@ -461,7 +348,7 @@ def replay_and_record(tdir, t):
         rec.ep_results.append(bool(final.get("success")))
     rec.status = ("SUCCESS" if final.get("success") else "FAIL") + " (final)"
     rec.note = f"trial over: {sum(rec.ep_results)}/{len(ep_seeds)} episodes succeeded"
-    rec.active = None; rec.grab(); rec.hold(FPS * 2)
+    rec.grab(); rec.hold(FPS * 2)
     env.renderer.close()
     return rec, infos, final
 
@@ -508,7 +395,7 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
     u = t.get("usage") or {}
     rl = t.get("rate_limit") or {}
     ok = bool(t.get("success", final.get("success")))
-    title = f"{t.get('task')} · seed {t['seed']} · {t['side']} · k={t['k']} · {t.get('model')} ({t.get('backend', 'claude')}){' · prior tools' if t.get('prior') else ''}"
+    title = f"{t.get('task')} · seed {t['seed']} · {t['side']} · k={t['k']} · {t.get('model')} ({t.get('backend', 'claude')})"
     H = ["<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
          f"<title>{html.escape(tdir.name)} viewer</title><style>{CSS}</style></head><body>",
          f"<header><h1>{html.escape(tdir.parent.name + '/' + tdir.name)}</h1><span class='badge {'ok' if ok else 'bad'}'>{'SUCCESS' if ok else 'FAIL'}</span>",
@@ -537,7 +424,6 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
         H.append(f"<img class='obs' src='data:image/png;base64,{b64file(tdir / 'obs_0000.png')}'>")
         H.append(f"<details><summary>observation text</summary><pre>{html.escape((tdir / 'obs_0000.txt').read_text())}</pre></details>")
     H.append("</div>")
-    hits_by_id = {}
     multi = len(t.get("episode_seeds") or [1]) > 1
     for info in infos:
         e = info["entry"]; kind = info["kind"]
@@ -554,8 +440,8 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
                          f"<div class='h'><span class='num'>episode {nxt} of {len(t['episode_seeds'])}</span><span class='tool'>new layout (seed {t['episode_seeds'][nxt - 1]})</span></div>"
                          + (f"<img class='obs' src='data:image/png;base64,{b64file(tdir / f'obs_e{nxt:02d}_0000.png')}'>" if (tdir / f"obs_e{nxt:02d}_0000.png").exists() else "") + "</div>")
             continue
-        tool = {"move": "command" if "cmd" in e else "move_to", "replay": "replay_fingers", "retrieve": e.get("tool") or "retrieve_hand_prior", "rejected": "rejected call", "note": "note"}.get(kind, kind)
-        note = e.get("note") or e.get("retrieve") or ""
+        tool = {"move": "command" if "cmd" in e else "move_to", "replay": "replay_fingers", "rejected": "rejected call", "note": "note"}.get(kind, kind)
+        note = e.get("note") or ""
         H.append(f"<div class='card' data-t0='{t0:.2f}' data-call='{info['call']}' data-tool='{html.escape(tool)}' data-note='{html.escape(note, quote=True)}'>")
         H.append(f"<div class='h'><span class='num'>call {info['call']}</span><span class='tool'>{tool}</span>"
                  f"<span class='t'>t = {t0:.1f}–{t1:.1f} s · steps {info['step0']}→{info['step1']}</span></div>")
@@ -563,17 +449,9 @@ def write_html(tdir, t, infos, final, video_path, embed_video=True):
             H.append(f"<div class='rej'>{html.escape(e['rejected'])}</div>")
         if note:
             H.append(f"<div class='note'>{html.escape(note)}</div>")
-        if kind == "retrieve":
-            for h in e.get("hits", []):
-                hits_by_id[h["id"]] = h
-            H.append("<div class='chips'>" + "".join(f"<span class='chip'>{html.escape(h['id'])}: {html.escape(h['text'])} ({h['hand']}, {h.get('score', 0):.2f})</span>" for h in e.get("hits", [])) + "</div>")
-            for h in e.get("hits", []):            # the frames the agent actually received (retrieve_past_experience)
-                if h.get("sheet") and (tdir / h["sheet"]).exists():
-                    H.append(f"<div class='small'>{html.escape(h['id'])}: video frames shown to the agent</div>"
-                             f"<img class='obs' src='data:image/jpeg;base64,{b64file(tdir / h['sheet'])}'>")
         if kind == "replay":
-            pr = e["prior_replay"]; h = hits_by_id.get(pr["id"], {})
-            H.append(f"<div class='chips'><span class='chip side'>{pr['side']} hand</span><span class='chip'>{html.escape(pr['id'])}: {html.escape(h.get('text', pr.get('episode', '')))}</span>"
+            pr = e["prior_replay"]
+            H.append(f"<div class='chips'><span class='chip side'>{pr['side']} hand</span><span class='chip'>{html.escape(pr['id'])}: {html.escape(pr.get('episode', ''))}</span>"
                      f"<span class='chip'>segment {pr['segment']}</span><span class='chip'>speed x{pr['speed']}</span><span class='chip'>{info.get('frames')} finger frames</span></div>")
         for a in info.get("action", []):
             chips = "".join(f"<span class='chip'>{html.escape(c)}</span>" for c in a["eef"]) + "".join(f"<span class='chip f'>{html.escape(c)}</span>" for c in a["fingers"])
@@ -637,18 +515,17 @@ def index(batch):
     rows = []
     for tj in sorted(batch.glob("*/trial.json")):
         t = json.loads(tj.read_text()); sim = t.get("sim") or {}; u = t.get("usage") or {}
-        pri = [c for c in t.get("calls", []) if "prior" in c or "replay" in c]
         if sim.get("episode_success") is not None:
             extra_ep = " ".join("✓" if x else "✗" for x in sim["episode_success"])
             sim = {**sim, "episodes": extra_ep}
         rel = tj.parent.name + "/viewer.html"
         extra = ", ".join(f"{k}={sim[k]:.3f}" if isinstance(sim[k], float) else f"{k}={sim[k]}" for k in ("episodes", "clearance", "held", "upright", "dist_to_target", "door_angle", "pressed", "unlocked", "inserted", "peg_end_to_socket_bottom_cm", "cap_turn_deg", "opened") if k in sim)
         rows.append(f"<tr><td>{t['seed']}</td><td>{t['side']}</td><td class='{'ok' if t['success'] else 'bad'}'>{'SUCCESS' if t['success'] else 'FAIL'}</td><td>{sim.get('reason')}</td>"
-                    f"<td>{t['n_tool_calls']}</td><td>{len(pri)}</td><td>{html.escape(extra)}</td><td>{u.get('output_tokens', 0):,}</td><td>{t.get('wall_s')}</td><td><a href='{rel}'>viewer</a></td></tr>")
+                    f"<td>{t['n_tool_calls']}</td><td>{html.escape(extra)}</td><td>{u.get('output_tokens', 0):,}</td><td>{t.get('wall_s')}</td><td><a href='{rel}'>viewer</a></td></tr>")
     n_ok = sum(1 for tj in batch.glob("*/trial.json") if json.loads(tj.read_text()).get("success"))
     (batch / "index.html").write_text("<!doctype html><html><head><meta charset='utf-8'><style>body{font:14px -apple-system,Segoe UI,Roboto,sans-serif;background:#0f1115;color:#e6e9ef;padding:20px}"
                                       "table{border-collapse:collapse}td,th{border:1px solid #2a2f3a;padding:4px 10px}a{color:#4c9bff}.ok{color:#3ccf7a;font-weight:600}.bad{color:#ff5c5c;font-weight:600}</style></head><body>"
-                                      f"<h2>{html.escape(str(batch))}</h2><p>success {n_ok}/{len(rows)}</p><table><tr><th>seed</th><th>side</th><th>result</th><th>reason</th><th>calls</th><th>prior calls</th><th>metrics</th><th>out tokens</th><th>wall s</th><th></th></tr>"
+                                      f"<h2>{html.escape(str(batch))}</h2><p>success {n_ok}/{len(rows)}</p><table><tr><th>seed</th><th>side</th><th>result</th><th>reason</th><th>calls</th><th>metrics</th><th>out tokens</th><th>wall s</th><th></th></tr>"
                                       + "\n".join(rows) + "</table></body></html>")
     print("wrote", batch / "index.html")
 

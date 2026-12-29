@@ -19,7 +19,7 @@ LIST=$(realpath "${1:?task list}"); SEED=${2:-1}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
+export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
 mkdir -p "$DEXICL_YAM_WS_ROOT"
 sims() {
   local all mine=""

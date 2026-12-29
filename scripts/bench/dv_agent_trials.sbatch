@@ -23,7 +23,7 @@ cd $SIM || exit 1; mkdir -p runs/slurm
 LOGS=$SIM/runs/slurm/dv-agent-${SLURM_JOB_ID:-local}${DEXICL_FIXED_WALL:+-$T}; mkdir -p "$LOGS"
 export PATH=$HOME/.local/bin:$HOME/.pixi/envs/nodejs/bin:/share/apps/apptainer/bin:$PATH APPTAINER_CACHEDIR=/scratch/tk3817/.apptainer
 PY=/scratch/tk3817/vitra/.pixi/envs/sim/bin/python
-export VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
+export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
 mkdir -p "$DEXICL_YAM_WS_ROOT"
 sims() {  # the simulator processes of this job (its process tree)
   local all mine=""

@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 _BUDGET_KEYS = ("phase", "episode", "ended", "waiting", "sim_time_used", "sim_time_left", "practice_sim_time", "practice_sim_time_used",
-                "sim_time_per_episode", "test_episode", "n_test_episodes", "queries_used", "queries_per_episode")
+                "sim_time_per_episode", "test_episode", "n_test_episodes")
 
 
 class Observation:

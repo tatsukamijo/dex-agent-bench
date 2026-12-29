@@ -23,7 +23,6 @@ from dexicl.run_trial import summarize_events, parse_stream, scene_version
 PROTOCOL_VERSION = 2
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT_DIR = ROOT / "clients" / "mujoco"
-EXPERIENCE_DIR = ROOT / "clients" / "mujoco_experience"
 SIF = Path(os.environ.get("DEXICL_SIF", "/scratch/tk3817/sim/containers/python311.sif"))
 PY = Path(os.environ.get("DEXICL_PY", "/scratch/tk3817/vitra/.pixi/envs/sim/bin/python"))
 CLAUDE_BIN = Path(os.environ.get("DEXICL_CLAUDE_BIN", Path.home() / ".local/bin/claude")).resolve()
@@ -197,7 +196,7 @@ def seed_workspace(ws, workspace_from, out):
         src = src / "ws" if (src / "ws").is_dir() else src
         assert src.is_dir(), f"--workspace-from: no workspace at {src}"
         assert out != src and out not in src.parents, "--workspace-from points inside --out, which is cleared first"
-        skip = {"home", "client", "client_experience", "robot_model", "__pycache__", "policy_runs"}
+        skip = {"home", "client", "robot_model", "__pycache__", "policy_runs"}
         tmp = out.parent / (out.name + ".ws_from")
         if tmp.exists(): shutil.rmtree(tmp)
         shutil.copytree(src, tmp, ignore=lambda d, names: [n for n in names if Path(d) == src and n in skip], symlinks=False)
@@ -223,7 +222,7 @@ def evaluate_policy(out, ws, side, eval_seeds, sim_time, wall_s, base_env, model
     if not (ws / "policy.py").exists():
         res["error"] = "no /workspace/policy.py"; return res
     ews = ev / "ws"
-    shutil.copytree(ws, ews, ignore=lambda d, names: [n for n in names if Path(d) == ws and n in ("home", "client", "client_experience", "robot_model")])
+    shutil.copytree(ws, ews, ignore=lambda d, names: [n for n in names if Path(d) == ws and n in ("home", "client", "robot_model")])
     (ev / "home").mkdir(); (ews / "home").mkdir(exist_ok=True)
     for name in ROBOT_MODEL:
         (ews / "robot_model" / name).mkdir(parents=True, exist_ok=True)
@@ -232,7 +231,6 @@ def evaluate_policy(out, ws, side, eval_seeds, sim_time, wall_s, base_env, model
     env = {**base_env, "DEXICL_TRIAL_DIR": str(ev), "DEXICL_SIDE": side, "DEXICL_INSTRUCTION": task_spec.instruction(TASK, side), "DEXICL_SEED": str(eval_seeds[0]), "DEXICL_EPISODE_SEEDS": ",".join(map(str, eval_seeds)),
            "DEXICL_PRACTICE_SIM_TIME": "0", "DEXICL_EPISODE_SIM_TIME": str(sim_time), "DEXICL_FEEDBACK": "none", "DEXICL_GATED": "1",
            "DEXICL_RUNNER_KEY": key, "DEXICL_AGENT_TOKEN": token}
-    env.pop("DEXICL_PRIOR_PORT", None)                      # a policy has no experience database
     srv, port = start_robot_server(ev, env)
     t0 = time.time()
     try:
@@ -270,7 +268,7 @@ def evaluate_policy(out, ws, side, eval_seeds, sim_time, wall_s, base_env, model
 
 
 def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, eval_seeds=(101, 103, 105, 107, 109), eval_wall_s=600.0,
-        queries=40, prior_port=None, prior_authkey="vitra-prior", timeout=7200, effort="medium", max_turns=600, dry_run=False, backend="claude",
+        timeout=7200, effort="medium", max_turns=600, dry_run=False, backend="claude",
         workspace_from=None, skip_eval=False, mode="zero-shot"):
     assert mode in ("zero-shot", "policy"), mode
     if mode == "zero-shot":                       # one scene, no practice, nothing evaluated afterwards
@@ -297,26 +295,21 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
     base_env = {**os.environ, **switches, "DEXICL_TASK": TASK, "DEXICL_FINGER_SPACE": A.FINGER_SPACE, "MUJOCO_GL": os.environ.get("MUJOCO_GL", "egl"),
                 "PYTHONPATH": str(ROOT)}
     env = {**base_env, "DEXICL_TRIAL_DIR": str(out), "DEXICL_SEED": str(seed), "DEXICL_SIDE": side,
-           "DEXICL_EPISODE_SEEDS": ",".join(map(str, episode_seeds)), "DEXICL_EPISODE_SIM_TIME": str(sim_time), "DEXICL_EPISODE_QUERIES": str(queries),
+           "DEXICL_EPISODE_SEEDS": ",".join(map(str, episode_seeds)), "DEXICL_EPISODE_SIM_TIME": str(sim_time),
            "DEXICL_PRACTICE_SIM_TIME": str(practice_time), "DEXICL_PRACTICE_SEEDS": ",".join(map(str, practice_seeds)),
            "DEXICL_AGENT_TOKEN": token, "DEXICL_RUNNER_KEY": key, "DEXICL_GATED": "0"}
-    if prior_port:
-        env.update({"DEXICL_PRIOR_PORT": str(prior_port), "DEXICL_PRIOR_AUTHKEY": prior_authkey})
-    else:
-        env.pop("DEXICL_PRIOR_PORT", None)
     instruction = task_spec.instruction(TASK, side)          # tasks/<task>/task.json: all the agent is told about the task
     env["DEXICL_INSTRUCTION"] = instruction
     if mode == "zero-shot":
-        sys_prompt = AP.zero_shot_prompt(instruction, sim_time, timeout, episodes, bool(prior_port), queries)
+        sys_prompt = AP.zero_shot_prompt(instruction, sim_time, timeout, episodes)
     else:
         sys_prompt = AP.policy_prompt(instruction, practice_time, len(eval_seeds), sim_time, eval_wall_s, timeout, episodes, sim_time,
-                                      switches["DEXICL_FEEDBACK"], bool(prior_port), queries)
+                                      switches["DEXICL_FEEDBACK"])
     (out / "system_prompt.txt").write_text(sys_prompt)
     config = {"protocol_version": PROTOCOL_VERSION, "mode_protocol": mode, "task": TASK, "instruction": instruction, "seed": seed, "side": side, "k": 0, "model": model, "effort": effort,
               "practice_sim_time": practice_time, "practice_seeds": practice_seeds, "episodes": episodes, "episode_seeds": episode_seeds,
               "sim_time_per_episode": sim_time, "eval_seeds": eval_seeds if mode == "policy" else [], "eval_wall_s_per_episode": eval_wall_s, "session_wall_s": timeout,
-              "max_turns": max_turns, "queries_per_episode": queries if prior_port else 0, "prior": bool(prior_port),
-              "prior_prompt": "coding" if prior_port else None, "finger_space": A.FINGER_SPACE, "agent_given": switches,
+              "max_turns": max_turns, "finger_space": A.FINGER_SPACE, "agent_given": switches,
               "agent_tools": CLAUDE_TOOLS if backend != "codex" else "codex shell", "workspace_from": str(workspace_from) if workspace_from else None,
               "backend": "codex" if backend == "codex" else "claude-code", "mode": "coding-agent", "scene_version": scene_version(),
               "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
@@ -330,9 +323,6 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
     model_binds = sum((["--bind", f"{p}:/workspace/robot_model/{name}:ro"] for name, p in ROBOT_MODEL.items() if p.exists()), [])
     agent_binds = list(model_binds)
     extra = {}
-    if prior_port:
-        (ws / "client_experience").mkdir(exist_ok=True)
-        agent_binds += ["--bind", f"{EXPERIENCE_DIR}:/workspace/client_experience:ro"]; extra["_PYTHONPATH"] = ":/workspace/client_experience"
     if backend == "codex":
         # Codex CLI (static binary) non-interactively; no --system-prompt, so the protocol goes into AGENTS.md (read by Codex from the
         # workspace) and ahead of the kick-off. Its own sandbox is off: the container is the sandbox.
@@ -382,7 +372,7 @@ def run(out, seed, side, model, practice_time=0.0, episodes=1, sim_time=180.0, e
     cmd_kinds = ["retrieve" if "retrieve" in s else "inspect" if "inspect" in s else "force_targets" if "force_targets" in s else "note" if "note" in s and "cmd" not in s
                  else "episode_end" if "episode_end" in s else "command" for s in steps]
     sim_result = json.loads((out / "result.json").read_text()) if (out / "result.json").exists() else None
-    code_files = sorted(str(p.relative_to(ws)) for p in ws.rglob("*.py") if not ({"home", "client", "client_experience", "robot_model"} & set(p.relative_to(ws).parts)))
+    code_files = sorted(str(p.relative_to(ws)) for p in ws.rglob("*.py") if not ({"home", "client", "robot_model"} & set(p.relative_to(ws).parts)))
     policy_eval = None
     if not skip_eval:
         try:
@@ -420,12 +410,10 @@ if __name__ == "__main__":
     ap.add_argument("--skip-eval", action="store_true")
     ap.add_argument("--workspace-from", default=None, help="an earlier trial directory (or its ws/): start from its workspace files")
     ap.add_argument("--timeout", type=int, default=7200, help="wall-clock seconds for the agent session"); ap.add_argument("--max-turns", type=int, default=600)
-    ap.add_argument("--prior-port", type=int, default=None, help="optional: port of the experience server (off by default)")
-    ap.add_argument("--prior-authkey", default="vitra-prior"); ap.add_argument("--queries", type=int, default=40)
     ap.add_argument("--dry-run", action="store_true", help="write config.json, system_prompt.txt and the agent command; start nothing")
     a = ap.parse_args()
     eps = a.episodes if a.episodes is not None else (1 if a.mode == "zero-shot" else 0)
-    s = run(a.out, a.seed, a.side, a.model, a.practice_time, eps, a.sim_time, a.eval_seeds, a.eval_wall, a.queries, a.prior_port, a.prior_authkey,
+    s = run(a.out, a.seed, a.side, a.model, a.practice_time, eps, a.sim_time, a.eval_seeds, a.eval_wall,
             a.timeout, a.effort, a.max_turns, a.dry_run, a.backend, a.workspace_from, a.skip_eval, a.mode)
     print(json.dumps({k: v for k, v in s.items() if k in ("task", "side", "seed", "success", "episode_wall_s", "episode_sim_time", "policy_eval", "test_success", "practice", "n_tool_calls", "robot_commands", "usage",
                                                            "wall_s", "returncode", "code_files")}, indent=1))

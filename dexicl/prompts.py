@@ -9,7 +9,7 @@ TASK = A.TASK
 MAX_LLM_CALLS = 35
 
 
-def system_prompt(max_calls=MAX_LLM_CALLS, n_demos=0, prior=False, episodes=1):
+def system_prompt(max_calls=MAX_LLM_CALLS, n_demos=0, episodes=1):
     stop = os.environ.get("DEXICL_STOP_ON_SUCCESS", "0") == "1"
     ep_line = ("" if episodes <= 1 else
                f" This trial consists of {'up to ' if stop else ''}{episodes} episodes in this one conversation"
@@ -21,7 +21,6 @@ def system_prompt(max_calls=MAX_LLM_CALLS, n_demos=0, prior=False, episodes=1):
                  f" The first user message also contains {n_demos} expert demonstration(s) of this task on this exact rig, "
                  "recorded as the same observation/move_to format you will produce; use them to infer the grasp strategy, "
                  "the approach geometry and the finger joint values.")
-    demo_line += PRIOR_NOTE if prior else ""
     return (
         f"You are controlling a simulated robot embodiment named '{'sharpa_floating_right' if TASK.startswith('ds_') else 'sharpa_bimanual'}' through tool calls. "
         "Each observation message gives you the current proprioceptive state and camera images. "
@@ -448,132 +447,6 @@ HINDSIGHT_DESCRIPTION = ("What do you know now that you wish you had known at th
                          "finger behaviour, controller behavior, metric scale), written as advice to a future agent attempting the same task. "
                          "Say 'none' if nothing qualifies.")
 
-# ---- VITRA-1M human hand priors (run_trial --prior-port; tools served by dexicl.mcp_server through dexicl.prior) ----
-# DEXICL_PRIOR_PROMPT selects how strongly the system prompt pushes the agent to use them: "soft" (tools are merely
-# described) or "guided" (retrieval + finger replay is the prescribed grasp procedure).
-PRIOR_PROMPT = os.environ.get("DEXICL_PRIOR_PROMPT", "guided")
-# DEXICL_EXPERIENCE_TOOLS selects the agent-facing experience interface:
-#   "video"  (default) one tool, retrieve_past_experience, that returns the best-matching clips as raw video frames and nothing
-#            else (no hand-pose overlay, no fingertip numbers, no replay);
-#   "legacy" the interface of the runs up to 2026-10-21: retrieve_hand_prior (text + fingertip keyframes), inspect_experience,
-#            replay_fingers, replay_hand.
-EXPERIENCE_TOOLS = os.environ.get("DEXICL_EXPERIENCE_TOOLS", "video")
-assert EXPERIENCE_TOOLS in ("video", "legacy"), EXPERIENCE_TOOLS
-# Clips returned per retrieve_past_experience call. Fixed on the harness side (2026-10-22): the agent used to pass hand and k
-# itself and narrowed the search to its pre-chosen hand and one clip, which defeated the point of showing it several clips
-# from either hand and letting it decide the arm from what the humans did.
-EXPERIENCE_K = int(os.environ.get("DEXICL_EXPERIENCE_K", "4"))
-# DEXICL_EXPERIENCE_VIEW: "annotated" (default) = frames cropped to the hands with the reconstructed hands drawn on them and
-# per-frame / per-clip motion numbers (tools/vitra1m/annotate.py); "raw" = the uncropped video frames only (runs before 2026-10-25).
-EXPERIENCE_VIEW = os.environ.get("DEXICL_EXPERIENCE_VIEW", "annotated")
-assert EXPERIENCE_VIEW in ("annotated", "raw"), EXPERIENCE_VIEW
-EXPERIENCE_LEGEND = (
-    "Drawn on each frame (the frames are cropped to follow the hands): the person's hands as reconstructed from the video, the "
-    "left hand in pink labelled L and the right hand in cyan labelled R; fingertip dots: red thumb, orange index, yellow middle, "
-    "green ring, violet pinky; a white arrow from each wrist to where it is in the next frame. At the bottom of each frame, per "
-    "hand: 'turn' = how far that hand has rotated about its own long axis (wrist to middle knuckle) since the clip's first frame, "
-    "in degrees, positive = counterclockwise as seen looking from the wrist toward the fingertips; 'gap' = distance from the "
-    "thumb tip to the index tip. Under each clip's caption, one line per hand sums up its motion over the clip in that hand's "
-    "own directions at the start of the clip (toward its fingertips, toward its palm, toward its thumb side), which carry over to "
-    "your hand. The reconstruction is estimated from the video and can be off by a few centimetres and some degrees.")
-assert 1 <= EXPERIENCE_K <= 8, EXPERIENCE_K
-
-PRIOR_NOTE_VIDEO = (
-    " You have access to a record of past human experience: hundreds of thousands of short egocentric video clips of human "
-    f"hands doing everyday tasks in kitchens. Search it by words with retrieve_past_experience(instruction): it returns the "
-    f"{EXPERIENCE_K} clips whose description best matches your sentence, most relevant first, from either hand, each as a strip "
-    "of video frames from the start to the end of the clip" + (", with the person's hands drawn on the frames and their motion "
-    "given in numbers (wrist travel and turn in the hand's own directions, thumb-index gap)" if EXPERIENCE_VIEW == "annotated" else "") + ". Describe the object and the manipulation in your sentence, not a "
-    "hand or a side: the clip descriptions mention hands, so naming one would skew the search toward it. Study the clips before "
-    "acting: which hand the people used and from which side it came, how the wrist is oriented when it makes contact, which part "
-    "of the object it takes hold of, how the fingers close, and how the object moves. If the goal names no hand, both arms are "
-    "yours to use: decide which arm to use from the clips, after looking at them, not before. If the goal assigns you a hand, "
-    "keep to it; clips of the other hand still apply, reflected left-to-right. This is required, not optional: in every episode, "
-    "retrieve past experience for the manipulation you are about to do before your first move, so that neither arm has been sent "
-    "toward the object before you have seen the clips. In the note of your first move after a retrieval, which may run to three "
-    "or four sentences as an exception to the two-sentence rule, name the clip you are following by its id, the arm you chose and "
-    "why, and what else you took from the clip. Each call consumes one LLM call.")
-
-PRIOR_NOTE_SOFT = (
-    " You also have two tools backed by a database of about 450k short egocentric video episodes of human hands in "
-    "kitchens (Ego4D) with reconstructed 3D hand motion. retrieve_hand_prior(instruction, hand, k) returns the k episodes "
-    "whose language description is closest to your instruction, each with an id, its duration and the thumb-to-index "
-    "fingertip gap at its start / middle / end. replay_fingers(prior_id, note, hand, speed, segment) replays that "
-    "episode's finger motion on the robot hand (retargeted from the human hand, one control step per video frame) while "
-    "the wrist stays where it is; afterwards the fingers hold the final posture. The human wrist motion is not replayed: "
-    "first place the hand with move_to so the object sits at the grasp point in the right orientation, then replay the "
-    "human finger closure (segment 'close' = up to the tightest thumb-index pinch, 'all' = the whole episode, 'open' = "
-    "from the tightest pinch on), then move the wrist again with move_to. Each of these tools consumes one LLM call.")
-
-PRIOR_NOTE_GUIDED = (
-    " You also have two tools backed by a database of about 450k short egocentric video episodes of human hands in "
-    "kitchens (Ego4D) with reconstructed 3D hand motion; they are your prior for HOW a human hand closes on this kind of "
-    "object, and the required grasp procedure is built around them:\n"
-    "(1) Before your first grasp attempt, call retrieve_hand_prior(instruction, hand, k) with a short imperative sentence "
-    "describing the manipulation (for example 'Pick up the can from the table.') for the hand you control. It returns the "
-    "k closest human episodes, each with an id, its duration and the thumb-to-index fingertip gap at its start / middle / "
-    "end in cm (a gap that shrinks is a closing grasp).\n"
-    "(2) Choose the episode whose description and gap trajectory best match the object and the grasp you intend.\n"
-    "(3) Only the finger motion of the episode is replayed, never the human wrist motion, so first place the hand with "
-    "move_to such that the object sits at the grasp point in the orientation that grasp implies (for a standing can a human "
-    "usually wraps the fingers around its side with the palm facing it, or closes down over it from above), with the fingers "
-    "open.\n"
-    "(4) Close the hand with replay_fingers(prior_id, note, hand, speed, segment='close'): it replays the human finger "
-    "closure retargeted to the 22 Sharpa joints, one control step per video frame, while the wrist stays put; afterwards "
-    "the fingers hold the final posture. Do not hand-write finger joint targets for the initial closure.\n"
-    "(5) Then lift with move_to, keeping the finger joints at the values the replay left them at: copy them from "
-    "state[<side>_hand_joint_pos] of the latest observation into your move_to targets (tightening them slightly is fine).\n"
-    "If the grasp fails, re-position and repeat from (3), possibly with another retrieved episode or segment ('all' = the "
-    "whole episode, 'open' = from the tightest pinch on). Each of these tools consumes one LLM call.")
-
-PRIOR_NOTE_GUIDED_TIPS = (
-    " You have access to a massive record of prior human experience: hundreds of thousands of short clips of human hands "
-    "doing everyday tasks, with their 3D hand motion. Search it by words with retrieve_hand_prior(instruction, hand, k). "
-    "Each result gives the human's fingertip positions at the start, middle and end of the clip, already mapped to this "
-    "robot hand in the same frame and units as state[<side>_fingertips_m] and your fingertip targets (finger motion only, "
-    "no wrist motion). Use what you retrieve as a prior for how to grasp: command those fingertip postures with move_to, "
-    "replay the clip's finger motion with replay_fingers, or replay the clip's wrist motion and fingers together with "
-    "replay_hand (the robot hand follows how the human's wrist moved, starting from where the hand is now); "
-    "inspect_experience(prior_id, what) shows a clip's video frames ('video'), its fingertip trajectory ('trajectory'), how "
-    "its wrist moved ('hand_motion') or the clips just before and after it in the same video ('neighbors'). This is required, not "
-    "optional: in every episode, before your "
-    "first attempt to close the hand on the object, search your experience for the manipulation you are about to do and base "
-    "your grasp posture on a retrieved clip; say in your notes which clip you are following. Each of these tools consumes one "
-    "LLM call.")
-
-PRIOR_NOTE_GUIDED_JOINTS = (
-    " You have access to a massive record of prior human experience: hundreds of thousands of short clips of human hands "
-    "doing everyday tasks, with their 3D hand motion. Search it by words with retrieve_hand_prior(instruction, hand, k); each "
-    "result gives the clip's description, duration and thumb-to-index gap over time. Use what you retrieve as a prior for how "
-    "to grasp and manipulate: replay a clip's finger motion on the robot hand with replay_fingers (the wrist stays where you put "
-    "it), or inspect it with inspect_experience(prior_id, what) ('video' = its frames, 'trajectory' = its finger motion, "
-    "'hand_motion' = how its wrist moved, 'neighbors' = the clips before/after it), or replay wrist and fingers together with "
-    "replay_hand. This is required, not optional: in every episode, before your first attempt to "
-    "grasp or pull anything, search your experience for the manipulation you are about to do and base your hand motion on a "
-    "retrieved clip; say in your notes which clip you are following. Each of these tools consumes one LLM call.")
-
-# DEXICL_REFLECT=1 (2026-10-26): after an episode that was not a success, the next episode opens with a reflection step: the
-# agent must call analyze_failure (what went wrong, its cause, and a search aimed at that failure) before any move. The
-# whole-task query kept returning the same clips, so the agent is pushed to search for the part that failed instead.
-REFLECT = os.environ.get("DEXICL_REFLECT", "0") == "1"
-REFLECT_NOTE = (
-    " After an episode that was not scored a success, the next episode starts with a reflection step: before any move, call "
-    "analyze_failure(what_happened, cause, instruction) once. Look back at the observations of the failed episode, say what went "
-    "wrong and when it started to go wrong, find the cause in your own actions, and search for human experience that shows how "
-    "to do exactly the part that failed, not the whole task again (for example, if a handle slipped out of the fingers while "
-    "pulling, search for how people hook their fingers behind a handle, not for 'open the door' again). This search counts as "
-    "the episode's required retrieval; in the note of your first move after it, say what you will do differently and which "
-    "clip shows it.")
-ANALYZE_FAILURE_DESCRIPTION = (
-    "Reflect on the previous, failed episode and search past human experience for how to avoid that failure. `what_happened`: "
-    "what went wrong in the previous episode, from what you observed: the moment it started to go wrong and how it ended. "
-    "`cause`: the cause in your own actions, in one or two sentences. `instruction`: a short imperative search sentence naming "
-    "the object and the specific part of the manipulation that failed, not the whole task, with no hand or side in it. Returns "
-    f"the {EXPERIENCE_K} best-matching clips exactly as retrieve_past_experience does. Required once at the start of an episode "
-    "that follows a failed one, before any move. Consumes one LLM call.")
-
-PRIOR_NOTE = (PRIOR_NOTE_VIDEO + (REFLECT_NOTE if REFLECT else "") if EXPERIENCE_TOOLS == "video" else
-              (PRIOR_NOTE_GUIDED_TIPS if A.FINGER_SPACE == "tips" else PRIOR_NOTE_GUIDED_JOINTS) if PRIOR_PROMPT == "guided" else PRIOR_NOTE_SOFT)
 if os.environ.get("DEXICL_MW_GOAL", "full") == "open":
     EMBODIMENT_NOTES_MICROWAVE = EMBODIMENT_NOTES_MICROWAVE.replace(
         "Success requires: the hot dog resting inside the microwave, the door closed, and the START button pressed (touched\n"
@@ -588,49 +461,3 @@ if os.environ.get("DEXICL_HAND_CAM", "inhand") == "original":
         if _i >= 0:
             _j = _v.find("thumb side of that hand.", _i) + len("thumb side of that hand.")
             globals()[_n] = _v[:_i] + _orig + _v[_j:]
-
-RETRIEVE_PAST_EXPERIENCE_DESCRIPTION = (
-    "Search a record of past human experience (hundreds of thousands of short egocentric video clips of human hands doing "
-    "everyday tasks) by language and look at the best matches. `instruction`: a short imperative sentence naming the object and "
-    "the manipulation, with no hand or side in it (clip descriptions mention hands, so 'left' or 'right' in your sentence would "
-    f"skew the search toward that hand), e.g. 'Pull the microwave door open by its handle.'. Returns the {EXPERIENCE_K} best-matching clips in rank "
-    "order, from either hand (the search is not filtered by hand and the number of clips is fixed): for each clip, one line "
-    "with its id (P1, P2, ...), description, which hand the person used and duration, followed by one image: the clip's video "
-    "frames from start to end, left to right, top row before bottom row"
-    + (", cropped to the hands, with the person's reconstructed hands drawn on them, and a line per hand with the hand's motion in "
-       "numbers (how far the wrist moved and turned, how the thumb-index gap changed)" if EXPERIENCE_VIEW == "annotated" else "")
-    + ". Consumes one LLM call.")
-
-RETRIEVE_PRIOR_DESCRIPTION = (
-    "Search a database of ~450k human-hand video episodes (egocentric kitchen videos with reconstructed 3D hand motion) by "
-    "language. `instruction`: a short imperative sentence describing the hand action, e.g. 'Pick up the can from the table.'; "
-    "`hand`: 'left' or 'right' (default: the hand you control); `k`: number of episodes (1-10). Returns one line per "
-    "episode: an id (P1, P2, ...), its description, duration and the thumb-to-index fingertip gap at start / middle / end "
-    "in cm. Use the ids with replay_fingers. Consumes one LLM call.")
-
-INSPECT_EXPERIENCE_DESCRIPTION = (
-    "Look closer at a retrieved human clip. `prior_id`: an id from retrieve_hand_prior (or from an earlier inspect_experience); "
-    "`what`: 'video' returns six frames of the clip's egocentric video (start to end) so you can see how the human grasps; "
-    "'hand_motion' returns how the human's wrist moved during the clip (translation in cm and rotation, relative to its start, in "
-    "the robot hand's frame: +x out of the palm, +y thumb side, +z along the fingers); "
-    "'trajectory' returns the clip's whole fingertip trajectory mapped to this robot hand, one line per 0.1 s with the "
-    "thumb-index gap, in the same frame and units as state[<side>_fingertips_m]; 'neighbors' returns the clips recorded just "
-    "before and after it in the same video (what the person did next, e.g. lifting or carrying), with new ids. Consumes one LLM call.")
-
-REPLAY_HAND_DESCRIPTION = (
-    "Replay a retrieved human clip's wrist motion AND finger motion together on the robot hand: the hand follows the human wrist's "
-    "relative translation and rotation starting from where the hand is now (so position the hand first), while the fingers replay "
-    "the clip's finger motion, one 0.1 s control step per video frame, speed-limited like move_to. `prior_id`: an id from "
-    "retrieve_hand_prior / inspect_experience; `note`: what you observe and why; `hand`: 'left' or 'right'; `speed`: playback factor "
-    "(0.1-4); `segment`: 'all', 'close' (start to the tightest thumb-index pinch) or 'open' (from the pinch on); `translation_scale`: "
-    "scales the wrist travel (0-2, 1 = as the human). Returns the execution report and the new observation. Consumes one LLM call.")
-
-REPLAY_FINGERS_DESCRIPTION = (
-    "Replay the finger motion of a retrieved human hand episode on the robot hand, retargeted from the human hand to the "
-    "22 Sharpa finger joints and executed densely (one 0.1 s control step per video frame, speed-limited like move_to). "
-    "The wrist pose and the other hand keep their current commanded values; the human wrist motion is not replayed, so "
-    "position the hand with move_to first. `prior_id`: an id returned by retrieve_hand_prior; `note`: what you observe and "
-    "why you replay this episode now; `hand`: 'left' or 'right' (default: the hand you control); `speed`: playback speed "
-    "factor (1 = human real time, 0.5 = half speed); `segment`: 'all' (whole episode), 'close' (start to the tightest "
-    "thumb-index pinch), or 'open' (tightest pinch to the end). Returns the execution report and the new observation. "
-    "Consumes one LLM call.")

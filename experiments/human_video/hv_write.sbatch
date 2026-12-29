@@ -13,7 +13,7 @@ set -uo pipefail
 SIM=/scratch/tk3817/sim/dex_icl_vlm; T=${1:?task}; TAG=${2:?tag}; MODEL=${3:-gpt-6-astra}; EFFORT=${4:-medium}; WALL=${5:-3600}
 cd $SIM || exit 1
 export PATH=$HOME/.local/bin:$HOME/.pixi/envs/nodejs/bin:/share/apps/apptainer/bin:$PATH APPTAINER_CACHEDIR=/scratch/tk3817/.apptainer
-export VITRA_ROOT=/scratch/tk3817/vitra PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local}
+export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local}
 mkdir -p "$DEXICL_YAM_WS_ROOT"; O=$SIM/runs/agent_trials/rc-$T/${TAG}_writer/s1
 trap 'find "$DEXICL_YAM_WS_ROOT" "$SIM/runs/agent_trials/rc-$T/${TAG}_writer" -name auth.json -path "*home*" -delete 2>/dev/null' EXIT
 code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' https://api.openai.com/v1/models || true); echo "host=$(hostname) api HTTP $code"

@@ -422,7 +422,7 @@ class RigEnv:
         lines.append("state[eef_state]: " + " ".join(eef))
         if A.POSE_WORDS:
             lines.append("state[hand_pose]: " + " ".join(self.hand_pose_words(s) for s in A.SIDES))
-        if A.FINGER_SPACE != "tips":               # fingertip mode reports fingertip positions instead (dexicl.prior.tips_text)
+        if A.FINGER_SPACE != "tips":               # fingertip mode reports fingertip positions instead (dexicl.fingertips.tips_text)
             for s in A.SIDES:
                 lines.append(f"state[{s}_hand_joint_pos]: " + _fmt(st[f"{s}_hand_joint_pos"], 3))
         lines.append("state[arm_joint_eff]: left=" + _fmt(st["left_arm_joint_eff"], 2) + " right=" + _fmt(st["right_arm_joint_eff"], 2))

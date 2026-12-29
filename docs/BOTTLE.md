@@ -9,8 +9,7 @@ with the microwave and hot dog removed (as `pick_env` does) and a capped bottle 
 
 "Open the bottle: unscrew its blue cap by turning it counterclockwise (seen from above) through at least one full turn, and
 leave the bottle standing upright. The bottle stands loose on the table and spins if the cap is twisted without holding it."
-The instruction names no hand: which hand holds the bottle and which turns the cap is the agent's choice (and, with
-retrieval on, can come from the clips; VITRA-1M's kitchen footage has many cap-twisting clips).
+The instruction names no hand: which hand holds the bottle and which turns the cap is the agent's choice.
 
 ## Objects
 
@@ -40,6 +39,5 @@ with the same information. Budget: 50 LLM calls per episode.
 
 ## Running
 
-Inside the workbench allocation: `bash <scratchpad>/analysis/run_task_on_workbench.sh bottle <tag> <prior 1|0> [seed]
-[episodes]`; or `slurm/prior_trials.sbatch bottle <tag> 0 "1" <prior> gpt-6-astra codex`. The task is bimanual
-(`--side bimanual`).
+`DEXICL_TASK=bottle python -m dexicl.run_trial --out runs/trials/bottle_1 --seed 1 --backend codex --model gpt-6-astra`. The task is
+bimanual (`--side bimanual`, the default); the seed sets the layout.
