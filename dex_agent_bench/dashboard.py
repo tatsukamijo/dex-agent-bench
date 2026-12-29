@@ -373,7 +373,7 @@ def build_run(d, dst):
     return summary
 
 
-ROBOCURVE_TASKS = Path(os.environ.get("ROBOCURVE_TASKS", "/projects/work/yang-lab/users/tk3817/robocurve/benchmark-tasks/tasks"))
+ROBOCURVE_TASKS = ROOT / "third_party" / "benchmark-tasks" / "tasks"
 
 
 def references(runs, dst):

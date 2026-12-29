@@ -26,7 +26,7 @@
 # 2. All tasks are started, 45 s apart. 3. A task whose simulator never came up next to the others is run again on its
 #    own afterwards, one at a time, if the job has time left. A task whose agent session started is never run twice.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; TASKS=$SIM/third_party/benchmark-tasks/tasks
 LIST=$(realpath "${1:?task list}"); TAG=${2:?tag}; MODEL=${3:-gpt-6-astra}; BACKEND=${4:-codex}; SEED=${5:-1}; WALL=${6:-3000}; GATE=${7:-}; MODE=${8:-par}; HAND=${9:-}; ONLY=${10:-}; TACT=${11:-}; EPIS=${12:-1}
 [ "$GATE" = - ] && GATE=""
 [ "$HAND" = - ] && HAND=""
@@ -75,7 +75,7 @@ echo "outbound check: api.openai.com answered HTTP $code"
 if [ "$BACKEND" = codex ] && [ "$code" != 401 ] && [ "$code" != 200 ]; then echo "GATE_FAIL the model API is not reachable from this node"; exit 1; fi
 trial() {  # <task> <task file> <wrap> <out> <extra args...>
   local T=$1 TF=$2 W=$3 O=$4; shift 4
-  local a=(--task-dir "$RC/benchmark-tasks/tasks/$T" --task-file "$TF" --out "$O" --seed "$SEED")
+  local a=(--task-dir "$TASKS/$T" --task-file "$TF" --out "$O" --seed "$SEED")
   [ "$W" = wrap ] && a+=(--wrap)
   [ -n "$HAND" ] && a+=(--hand "$HAND")
   [ -n "$TACT" ] && a+=(--tactile "$TACT")
@@ -90,9 +90,9 @@ if [ "$HAND" = sharpa ]; then
   D=$SIM/data/yam_sharpa
   if [ ! -f "$D/assets.json" ] || [ "$SIM/tools/yam_sharpa_urdf.py" -nt "$D/assets.json" ]; then
     echo "== building the YAM + Sharpa Wave model  $(date +%T)"
-    $PY tools/yam_sharpa_urdf.py --yam $RC/yam-isaac-lab-arena/yam_arena/assets/yam --sharpa /projects/work/yang-lab/users/tk3817/sim/sharpa-urdf-usd-xml/wave_01 --out "$D" || { echo "GATE_FAIL model description"; exit 1; }
+    $PY tools/yam_sharpa_urdf.py --yam $SIM/third_party/yam-isaac-lab-arena/yam_arena/assets/yam --sharpa /projects/work/yang-lab/users/tk3817/sim/sharpa-urdf-usd-xml/wave_01 --out "$D" || { echo "GATE_FAIL model description"; exit 1; }
     rm -f "$D/assets.json"
-    ( env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV bash -c "source $RC/jobs/env.sh && source $RC/IsaacLab-Arena/yam.env && exec python $SIM/tools/yam_sharpa_convert.py $D" ) > "$LOGS/convert.log" 2>&1
+    ( env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV bash -c "source $SIM/scripts/isaac_env.sh && exec python $SIM/tools/yam_sharpa_convert.py $D" ) > "$LOGS/convert.log" 2>&1
     grep "^\[convert\]\|CONVERT_OK" "$LOGS/convert.log"
     [ -f "$D/assets.json" ] || { echo "GATE_FAIL model conversion"; tail -40 "$LOGS/convert.log"; exit 1; }
   fi

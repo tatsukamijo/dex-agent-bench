@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, "/projects/work/yang-lab/users/tk3817/robocurve/yam-isaac-lab-arena"); sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "third_party" / "yam-isaac-lab-arena")); sys.path.insert(0, str(REPO))
 SRC = Path("/projects/work/yang-lab/users/tk3817/sim/dexverse")
 CROSS = SRC / "hf/demonstrations/cross_20/v0"
 # task -> (source folder, shift of the source scene (m) that puts it on our table inside the right arm's reach, objects kept)

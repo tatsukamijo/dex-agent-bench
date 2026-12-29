@@ -62,6 +62,14 @@ class Benchmark(unittest.TestCase):
         for t in configs.DEXVERSE_TASKS:
             self.assertTrue(json.loads((ROOT / "tasks_dexverse" / t / "task.json").read_text())["instruction"])
 
+    def test_robocurve_submodule_has_the_tasks(self):
+        from dex_agent_bench import configs
+        tasks = ROOT / "third_party" / "benchmark-tasks" / "tasks"
+        if not tasks.is_dir():
+            self.skipTest("submodule not checked out")
+        for t in configs.ROBOCURVE_TASKS:
+            self.assertTrue(json.loads((tasks / t / "task.json").read_text())["instruction"], t)
+
     def test_every_client_is_complete(self):
         for name in ("yam", "yam_sharpa"):
             for f in ("README.md", "robot.py"):

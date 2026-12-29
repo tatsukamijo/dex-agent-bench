@@ -18,7 +18,7 @@
 # end cuts off goes back as full-<item>; one cut off twice is only taken by a job in its first 15 minutes. Robocurve runs wait for this
 # job's start-up check (force test in the bench-vise scene), which runs next to the first DexVerse runs.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; TASKS=$SIM/third_party/benchmark-tasks/tasks
 Q=$SIM/runs/queue/${1:?queue name}; MAX=${2:-7}; NEED=${3:-2400}; LIMIT=7200; WALL=5400; STAGGER=45; FREE_MIB=7500
 cd $SIM || exit 1; mkdir -p "$Q"/{todo,claimed,done,failed} runs/slurm
 ME=${SLURM_JOB_ID:-local$$}; LOGS=$SIM/runs/slurm/bench-pool-$ME; mkdir -p "$LOGS"
@@ -47,7 +47,7 @@ start() {  # <item name>: claimed already
   if [ "$k" = rp ]; then
     rm -rf "$O"; mkdir -p "$O"; echo "$b" > "$O/replay_of.txt"
     ( export DEXBENCH_YAM_REPLAY=$(realpath "$b")/steps.jsonl DEXBENCH_DIAG_OUT=$O/diag.jsonl; [ -n "$d" ] && export DEXBENCH_YAM_REPLAY_DIAG=$(realpath "$d")
-      timeout 1500 $PY -m dex_agent_bench.yam_agent_trial --task-dir "$RC/benchmark-tasks/tasks/$a" --seed 1 --demo --out "$O" --hand sharpa --tactile force 2>&1 | grep -v -i warning | tail -8 ) > "$LOGS/$1.log" 2>&1 &
+      timeout 1500 $PY -m dex_agent_bench.yam_agent_trial --task-dir "$TASKS/$a" --seed 1 --demo --out "$O" --hand sharpa --tactile force 2>&1 | grep -v -i warning | tail -8 ) > "$LOGS/$1.log" 2>&1 &
     PID[$1]=$!; echo "   started $1  $(date +%T)  running $(( ${#PID[@]} ))"; return 0
   fi
   if ! fresh "$O"; then mv "$I" "$Q/done/${1#full-}"; echo "   $1 already finished"; return 1; fi
@@ -56,7 +56,7 @@ start() {  # <item name>: claimed already
       [ -d "$O" ] && echo "{\"dv_layout\": $b}" > "$O/dv_layout.json" ) > "$LOGS/$1.log" 2>&1 &
   else
     local w=(); [ "$c" = wrap ] && w=(--wrap)
-    ( $PY -m dex_agent_bench.yam_agent_trial --task-dir "$RC/benchmark-tasks/tasks/$a" --task-file "$b" --out "$O" --seed 1 "${w[@]}" --hand sharpa --tactile force --model "$e" --backend "$f" --timeout $WALL $DEPTH_ARG 2>&1 | grep -v -i warning | tail -25 ) > "$LOGS/$1.log" 2>&1 &
+    ( $PY -m dex_agent_bench.yam_agent_trial --task-dir "$TASKS/$a" --task-file "$b" --out "$O" --seed 1 "${w[@]}" --hand sharpa --tactile force --model "$e" --backend "$f" --timeout $WALL $DEPTH_ARG 2>&1 | grep -v -i warning | tail -25 ) > "$LOGS/$1.log" 2>&1 &
   fi
   PID[$1]=$!; echo "   started $1  $(date +%T)  running $(( ${#PID[@]} ))"
 }

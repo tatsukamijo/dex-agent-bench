@@ -19,7 +19,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from services.yam.tasks import catalog, task_info
+from services.yam.tasks import repo_root, task_info
 from services.simulator.io import exit_report, log_size, simulator_request
 
 RUN_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -41,8 +41,7 @@ def environment_setup() -> str:
     custom = os.environ.get("YAM_ENV_SETUP")
     if custom:
         return custom
-    robocurve = os.environ.get("ROBOCURVE_ROOT") or catalog()["robocurve_root"]
-    return f"source {robocurve}/jobs/env.sh && source $ARENA_DIR/yam.env"
+    return f"source {repo_root()}/scripts/isaac_env.sh"
 
 
 def simulator_environment(sim_gpu, base=None) -> dict[str, str]:

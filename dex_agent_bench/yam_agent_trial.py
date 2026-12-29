@@ -17,7 +17,6 @@ from dex_agent_bench import agent_prompt as AP, agent_runtime as RT, configs as 
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT_DIR = ROOT / "clients" / "yam"
-ROBOCURVE = Path(os.environ.get("ROBOCURVE_ROOT", "/projects/work/yang-lab/users/tk3817/robocurve"))
 CONTROL_HZ = 20.0
 
 
@@ -73,9 +72,9 @@ def bounded(fn, timeout):
 
 
 def start_server(out, env, wait_s=None):
-    """The server under the Isaac environment (jobs/env.sh moves HOME so Isaac's caches stay off the quota'd home)."""
+    """The server under the Isaac environment (scripts/isaac_env.sh moves HOME so Isaac's caches stay off the quota'd home)."""
     log = open(out / "robot_server.log", "w")
-    sh = f"source {ROBOCURVE}/jobs/env.sh && source $ARENA_DIR/yam.env && exec python {ROOT}/dex_agent_bench/yam_server.py --port 0"
+    sh = f"source {ROOT}/scripts/isaac_env.sh && exec python {ROOT}/dex_agent_bench/yam_server.py --port 0"
     p = subprocess.Popen(["bash", "-c", sh], env=env, stdout=log, stderr=subprocess.STDOUT, cwd=str(out))
     t0 = time.time()
     wait_s = wait_s or float(os.environ.get("DEXBENCH_YAM_START_WAIT", "900"))
@@ -100,6 +99,16 @@ NET_RE = re.compile(r"(\bpip3? (?:install|download)|-m pip install|\bcurl |\bwge
 
 def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def commit_of(folder):
+    """The git commit a folder is at, "+" added if tracked files in it differ; None outside git."""
+    git = lambda *a: subprocess.run(["git", "-C", str(folder), *a], capture_output=True, text=True, timeout=60)
+    try:
+        r = git("rev-parse", "--short=12", "HEAD")
+        return r.stdout.strip() + ("+" if git("diff", "--quiet", "HEAD", "--", ".").returncode else "") if r.returncode == 0 else None
+    except Exception:
+        return None
 
 
 def agent_cli(backend):
@@ -178,8 +187,8 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
            "DEXBENCH_AGENT_TOKEN": token, "DEXBENCH_RUNNER_KEY": key, "DEXBENCH_YAM_DEPTH": "1" if depth else "0", "DEXBENCH_YAM_TASK": str(task_dir / task_file)}
     for k in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "MUJOCO_GL", "__EGL_VENDOR_LIBRARY_FILENAMES"):
         env.pop(k, None)                                   # the server runs in the Isaac environment, not this one
-    if wrap:                                               # tasks whose library assets moved (robocurve jobs/wrap_task.py)
-        env.update({"RC_ORIG_TASK": str(task_dir / task_file), "RC_FIX_DIR": str(task_dir.parent / "bench-vise"), "DEXBENCH_YAM_TASK": str(ROBOCURVE / "jobs" / "wrap_task.py")})
+    if wrap:                                               # tasks whose library assets moved (wrap_task.py)
+        env.update({"RC_ORIG_TASK": str(task_dir / task_file), "RC_FIX_DIR": str(task_dir.parent / "bench-vise"), "DEXBENCH_YAM_TASK": str(ROOT / "dex_agent_bench" / "wrap_task.py")})
     if jitter is not None:
         env["DEXBENCH_YAM_JITTER"] = str(jitter)
     if demo:
@@ -215,6 +224,7 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
               "episodes": episodes, "episode_seeds": [seed] * episodes, "sim_time_per_episode": sim_time, "step_limit": steps, "session_wall_s": timeout, "max_turns": max_turns,
               "agent_given": given, "agent_tools": "codex shell" if backend == "codex" else RT.CLAUDE_TOOLS + net_tools, "prior": False,
               "internet": bool(internet) and not demo,
+              "commits": {"harness": commit_of(ROOT / "dex_agent_bench"), "task": commit_of(task_dir), "yam_arena": commit_of(ROOT / "third_party" / "yam-isaac-lab-arena")},
               "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     if demo and os.environ.get("DEXBENCH_YAM_POLICY"):
         config.update({"mode": "code-policy", "mode_protocol": "pixel-code-policy", "model": os.environ.get("DEXBENCH_YAM_POLICY_LABEL", "pixel code policy"),
@@ -330,7 +340,7 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--task-dir", required=True, help="a task folder of robocurve/benchmark-tasks (holds task.json and the task file)")
+    ap.add_argument("--task-dir", required=True, help="a task folder of third_party/benchmark-tasks/tasks or tasks_dexverse (holds task.json and the task file)")
     ap.add_argument("--task-file", default="task.py"); ap.add_argument("--wrap", action="store_true", help="load through robocurve jobs/wrap_task.py")
     ap.add_argument("--out", required=True); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--model", default="gpt-6-astra"); ap.add_argument("--backend", default="codex", choices=["claude", "codex"]); ap.add_argument("--effort", default=None, help="default: medium, or the level set for a served model")

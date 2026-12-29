@@ -14,7 +14,7 @@
 #   sbatch scripts/tasks/yam_screen.sbatch <list> [seed=1]
 # List lines: <task folder> [file that holds the demo=task.py] [wrap]. The hand run always loads task.py.
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; TASKS=$SIM/third_party/benchmark-tasks/tasks
 LIST=$(realpath "${1:?task list}"); SEED=${2:-1}
 cd $SIM || exit 1; mkdir -p runs/slurm
 export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
@@ -56,7 +56,7 @@ while read -r T DF W || [ -n "${T:-}" ]; do
   [ -z "${T:-}" ] && continue
   DF=${DF:-task.py}; W=${W:-}
   if [ $(( 7200 - SECONDS )) -lt 660 ]; then echo "SCREEN skipped $T: no time left"; T=""; continue; fi
-  a=(--task-dir "$RC/benchmark-tasks/tasks/$T" --seed "$SEED" --demo); [ "$W" = wrap ] && a+=(--wrap)
+  a=(--task-dir "$TASKS/$T" --seed "$SEED" --demo); [ "$W" = wrap ] && a+=(--wrap)
   G=$SIM/runs/agent_trials/rc-$T/screen_grip_demo/s$SEED; rm -rf "$G"
   echo "== $T grippers, demo from $DF  $(date +%T) (job time used ${SECONDS}s)"
   timeout 900 $PY -m dex_agent_bench.yam_agent_trial "${a[@]}" --task-file "$DF" --out "$G" 2>&1 | grep -v -i warning | tail -4; cleanup

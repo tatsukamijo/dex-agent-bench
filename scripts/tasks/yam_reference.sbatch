@@ -12,7 +12,7 @@
 #   B <task>: the task authors' own closed-loop runner (demo.py) in the Robocurve install -> runs/reference/rc-<task>/
 #   sbatch scripts/tasks/yam_reference.sbatch "A analytical-balance" "B din-rail-mount" ...
 set -uo pipefail
-SIM=/scratch/tk3817/sim/dex-agent-bench; RC=/projects/work/yang-lab/users/tk3817/robocurve
+SIM=/scratch/tk3817/sim/dex-agent-bench; TASKS=$SIM/third_party/benchmark-tasks/tasks
 cd $SIM || exit 1; mkdir -p runs/slurm runs/reference
 nvidia-smi --query-gpu=name --format=csv,noheader; hostname
 for item in "$@"; do
@@ -23,13 +23,13 @@ for item in "$@"; do
     export PATH=$HOME/.local/bin:/share/apps/apptainer/bin:$PATH
     export PYTHONPATH=$SIM DEXBENCH_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXBENCH_YAM_START_WAIT=900
     mkdir -p "$DEXBENCH_YAM_WS_ROOT"; G=$SIM/runs/agent_trials/rc-$T/screen_grip_demo/s1; rm -rf "$G"
-    timeout 1500 /scratch/tk3817/vitra/.pixi/envs/sim/bin/python -m dex_agent_bench.yam_agent_trial --task-dir "$RC/benchmark-tasks/tasks/$T" --seed 1 --demo --out "$G" 2>&1 | grep -v -i warning | tail -3
+    timeout 1500 /scratch/tk3817/vitra/.pixi/envs/sim/bin/python -m dex_agent_bench.yam_agent_trial --task-dir "$TASKS/$T" --seed 1 --demo --out "$G" 2>&1 | grep -v -i warning | tail -3
     pkill -KILL -u "$USER" -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
     echo "REF A $T: $(cut -c1-160 $G/result.json 2>/dev/null)" )
   else (
-    source $RC/jobs/env.sh; source $ARENA_DIR/yam.env
-    O=$SIM/runs/reference/rc-$T; W=$O/demo_out; rm -rf "$O"; mkdir -p "$O"; cd $RC/benchmark-tasks/tasks/$T
-    timeout 1500 python demo.py task.py "$W" > "$O/run.log" 2>&1; rc=$?
+    source $SIM/scripts/isaac_env.sh
+    O=$SIM/runs/reference/rc-$T; W=$O/demo_out; rm -rf "$O"; mkdir -p "$O"; cd $TASKS/$T
+    timeout 1500 python -c 'import runpy, sys, yam_arena.constants as C; C.CAM_RENDER_HEIGHT, C.CAM_RENDER_WIDTH = 720, 1280; sys.path.insert(0, "."); sys.argv = sys.argv[1:]; runpy.run_path("demo.py", run_name="__main__")' demo.py task.py "$W" > "$O/run.log" 2>&1; rc=$?
     echo "REF B $T: rc=$rc $(ls $W 2>/dev/null | tr '\n' ' ') $(tr -d '\n' < $W/result.json 2>/dev/null | cut -c1-200)"
     python - "$W" "$O" <<'PY'
 import json, shutil, sys, os

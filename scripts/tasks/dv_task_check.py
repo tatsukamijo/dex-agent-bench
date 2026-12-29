@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, "/projects/work/yang-lab/users/tk3817/robocurve/yam-isaac-lab-arena"); sys.path.insert(0, str(REPO / "tasks_dexverse"))
+sys.path.insert(0, str(REPO / "third_party" / "yam-isaac-lab-arena")); sys.path.insert(0, str(REPO / "tasks_dexverse"))
 
 
 def main(task, demos=None):

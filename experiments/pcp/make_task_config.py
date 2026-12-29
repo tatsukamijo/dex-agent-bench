@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO)); sys.path.insert(0, "/projects/work/yang-lab/users/tk3817/robocurve/yam-isaac-lab-arena")
+sys.path.insert(0, str(REPO)); sys.path.insert(0, str(REPO / "third_party" / "yam-isaac-lab-arena"))
 from dex_agent_bench import yam_sharpa as H
 
 task = Path(sys.argv[1])

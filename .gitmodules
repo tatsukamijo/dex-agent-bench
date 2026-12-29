@@ -2,3 +2,11 @@
 	path = third_party/rax
 	url = https://github.com/robot-agent-exploration/rax.git
 	branch = dexjoco/native
+[submodule "third_party/yam-isaac-lab-arena"]
+	path = third_party/yam-isaac-lab-arena
+	url = https://github.com/kairosiann/yam-isaac-lab-arena.git
+	branch = main
+[submodule "third_party/benchmark-tasks"]
+	path = third_party/benchmark-tasks
+	url = https://github.com/tatsukamijo/benchmark-tasks.git
+	branch = instruction-fixes
