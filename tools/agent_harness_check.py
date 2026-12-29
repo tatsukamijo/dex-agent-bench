@@ -15,7 +15,7 @@ for f in out.glob("*"):
 os.environ.setdefault("DEXICL_TASK", "pick")
 os.environ.update({"DEXICL_TRIAL_DIR": str(out), "DEXICL_SIDE": "right", "DEXICL_PRACTICE_SIM_TIME": "60", "DEXICL_PRACTICE_SEEDS": "201,203",
                    "DEXICL_EPISODE_SEEDS": "1", "DEXICL_EPISODE_SIM_TIME": "20"})
-sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent_client"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1])); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "clients" / "mujoco"))
 import numpy as np
 from PIL import Image
 import mujoco

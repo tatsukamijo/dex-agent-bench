@@ -73,7 +73,7 @@ clipped to 0..1.
   share 0.618, median 1.0. Replaying need not succeed.
 - **Distance.** `distance()` reports radians still to turn, not metres.
 
-Checked only without a simulator: `scripts/dv_task_check.py dv-open-faucet` evaluates `success()` on the recorded
+Checked only without a simulator: `scripts/tasks/dv_task_check.py dv-open-faucet` evaluates `success()` on the recorded
 object states of all 20 demos. The objects have not been loaded in our simulator yet. Unverified there: the fixed-base
 joint, that the handles stay where they are left and how they turn with the joint friction and armature, and that the
 pedestal is drawn without colliding.

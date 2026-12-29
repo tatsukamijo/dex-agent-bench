@@ -4,7 +4,7 @@ zero_shot_prompt: the default. One scene, no practice, no reset: the agent works
 commands of its own and iterates until it judges the task done.
 policy_prompt: the optional policy mode (practice, then the agent's policy.py is run on held-out layouts).
 
-Written for the joint-level robot API of agent_client/ (not derived from the move_to notes of the tool-calling mode,
+Written for the joint-level robot API of clients/mujoco/ (not derived from the move_to notes of the tool-calling mode,
 whose text dexicl.prompts keeps unchanged). The zero-shot prompt gives the task as its instruction sentence only: no
 scene description, object dimensions or grasp suggestions. The policy prompt still uses the task's scene paragraph.
 The rig facts stated here are the ones tools/agent_harness_check.py prints from the simulator.

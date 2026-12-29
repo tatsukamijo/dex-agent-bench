@@ -11,7 +11,7 @@ cannot be moved. Nothing else is on the table.
 # (z >= 0.9975, 25 cm above the table). That is dropped: the instruction does not ask for it and a pour just above the
 # bowl failed it. In its place the can's top end must be above the bowl's rim. Scores from before this date used the
 # source's test.
-# The whole source scene is shifted by one fixed offset (scripts/dexverse_convert.py) and the can and bowl start where
+# The whole source scene is shifted by one fixed offset (scripts/tasks/dexverse_convert.py) and the can and bowl start where
 # they started in one of the 20 human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which;
 # demos/demo_NN.* is that demo.
 #
@@ -80,7 +80,7 @@ OBJECTS = [
 # from the hand description). The source has one hand (5 points); here both hands are tested (10 points).
 # success() gets object states only, so the points are read from the simulator by a dvkit on_step callback, which runs
 # after every control step just before success()/score(). If reading them fails, one "DV_ZONE_GATE ERROR" line goes to
-# the server log and no step counts as a success. Without a simulator (scripts/dv_task_check.py: recorded object states
+# the server log and no step counts as a success. Without a simulator (scripts/tasks/dv_task_check.py: recorded object states
 # only) there are no points and the zone is not tested.
 ZONE_OBJECT = "object"            # the zones are fixed in this object's root frame
 ZONES = (

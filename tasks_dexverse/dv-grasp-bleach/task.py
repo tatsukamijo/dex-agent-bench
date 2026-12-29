@@ -12,7 +12,7 @@ of the midline. It is only drawn: it does not move and nothing can touch it. Not
 # source task is "pour-style": its success term is mdp.lift_and_tilt_with_contact_zones (tasks/mdp/terminations.py),
 # ported below with its fingertip forbidden zone (see README.md).
 # The bottle is the source's own USD file at the source's scale and mass. The whole source scene is shifted by one fixed
-# offset (scripts/dexverse_convert.py), and the bottle and the goal start where they were in one of the 20 human teleop
+# offset (scripts/tasks/dexverse_convert.py), and the bottle and the goal start where they were in one of the 20 human teleop
 # demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
 # The green ball is ours: the source's success_marker is spawned invisible (base_cfg.py SUCCESS_MARKER_CFG, visible=False).
 import json
@@ -64,7 +64,7 @@ OBJECTS = [
 # from the hand description). The source has one hand (5 points); here both hands are tested (10 points).
 # success() gets object states only, so the points are read from the simulator by a dvkit on_step callback, which runs
 # after every control step just before success()/score(). If reading them fails, one "DV_ZONE_GATE ERROR" line goes to
-# the server log and no step counts as a success. Without a simulator (scripts/dv_task_check.py: recorded object states
+# the server log and no step counts as a success. Without a simulator (scripts/tasks/dv_task_check.py: recorded object states
 # only) there are no points and the zone is not tested.
 ZONE_OBJECT = "object"            # the zones are fixed in this object's root frame
 ZONES = (

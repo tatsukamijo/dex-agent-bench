@@ -1,4 +1,4 @@
-"""Reference policy for the pick task through the agent's own robot API (agent_client/robot.py), nothing privileged.
+"""Reference policy for the pick task through the agent's own robot API (clients/mujoco/robot.py), nothing privileged.
 
 It shows that the task is solvable with what the coding agent is given, and it exercises the evaluation path
 (tools/agent_eval_check.py). Not shown to the agent. Method: find the red can in the fixed camera's depth image, come down
@@ -7,7 +7,7 @@ thumb, lift slowly, and check by contact that the can came along; otherwise open
 """
 import numpy as np
 
-from robot import project, unproject  # noqa: F401  (agent_client on PYTHONPATH)
+from robot import project, unproject  # noqa: F401  (clients/mujoco on PYTHONPATH)
 
 CAN_H = 0.10
 TOP_DX = 0.03                      # grasp point this far past the can axis

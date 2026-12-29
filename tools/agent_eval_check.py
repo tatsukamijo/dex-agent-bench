@@ -1,5 +1,5 @@
 """Check of the policy-evaluation path of dexicl.run_agent_trial without an agent: runs a policy file on held-out layouts
-exactly as a trial does (gated robot server, container, agent_client/run_policy.py --eval) and prints the result.
+exactly as a trial does (gated robot server, container, clients/mujoco/run_policy.py --eval) and prints the result.
 
     DEXICL_TASK=pick python tools/agent_eval_check.py OUT_DIR [POLICY.py] [seed ...]
 Default policy: dexicl/ref_policies/pick.py (the reference solution through the agent's API).

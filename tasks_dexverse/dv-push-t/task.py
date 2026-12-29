@@ -9,7 +9,7 @@ Nothing else is on the table.
 # tasks/config/non_prehensile/pusht_cfg.py, success test tasks/mdp/terminations.py push_t_success and
 # tasks/mdp/utils.py push_t_overlap_ratio). Objects are the source's own USD files at scale 1 with the source's mass and
 # kinematic / collision flags. The source sets no physics material on the tee (or its table), so the tee gets Isaac Lab's
-# default (static 0.5, dynamic 0.5). The whole source scene is shifted by one fixed offset (scripts/dexverse_convert.py);
+# default (static 0.5, dynamic 0.5). The whole source scene is shifted by one fixed offset (scripts/tasks/dexverse_convert.py);
 # tee and goal start where they were in one of the 20 human teleop demos of the task: DEXICL_DV_LAYOUT (0..19, default 0)
 # picks which; demos/demo_NN.* is that demo. See README.md for what differs from the source.
 import json

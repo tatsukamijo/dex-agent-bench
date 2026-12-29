@@ -36,7 +36,7 @@ def runtime_root() -> Path:
 
 
 def environment_setup() -> str:
-    """The shell line that enters the Isaac Lab-Arena environment (as dexicl/yam_agent_trial.py
+    """The shell line that enters the Isaac Lab-Arena environment (as dex_agent_bench/yam_agent_trial.py
     start_server does); ``YAM_ENV_SETUP`` overrides it."""
     custom = os.environ.get("YAM_ENV_SETUP")
     if custom:

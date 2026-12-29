@@ -10,7 +10,7 @@ Writes <out>/yam_sharpa_left.urdf and <out>/yam_sharpa_right.urdf (plain Python,
 - the hand is Sharpa's own `<side>_sharpa_wave_with_flange.urdf`, bolted to the plate by a fixed joint. The hand's
   frame has +z along the fingers and the palm facing +x; MOUNT_YAW turns it about z so that the palm faces the
   `gripper` link's +y: down and forward in the arm's ready pose (the benchmark's wrist camera, on the link's -y side, would
-  be behind the back of the hand: dexicl/yam_sharpa.py moves it to the palm side). The other way round the palm would face up, and joint6 (+-120 deg) could not turn it down;
+  be behind the back of the hand: dex_agent_bench/yam_sharpa.py moves it to the palm side). The other way round the palm would face up, and joint6 (+-120 deg) could not turn it down;
 - link and joint names lose their `left_` / `right_` prefix, so both arms have the same names;
 - mesh paths become absolute.
 """

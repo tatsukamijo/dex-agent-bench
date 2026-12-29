@@ -1,11 +1,11 @@
 """One YAM + Sharpa episode inside the simulator process (runs in the Isaac Lab-Arena environment).
 
-dex_icl_vlm's own robot server (dexicl/yam_server.py ``Server``) owns the simulator, the reset to
+dex_icl_vlm's own robot server (dex_agent_bench/yam_server.py ``Server``) owns the simulator, the reset to
 the layout, every control tick, the task file's scoring and the run folder (rollout.mp4,
 steps.jsonl, result.json), exactly as in that repository's other runs: same scene, arms, hands,
 cameras, gains, 20 Hz control. This session adds the harness contract around it: identity-checked
 RPC ops, agent observations (the three cameras, optional depth and calibration, the 58-number
-state vector), action rows turned into joint targets with dexicl/yam_pcp.py ``to_target``, and
+state vector), action rows turned into joint targets with dex_agent_bench/yam_pcp.py ``to_target``, and
 the operator files that dashboards and formal scoring read. Privileged state (object poses, the
 score) stays in operator-only files.
 """
@@ -63,7 +63,7 @@ class YamSession:
     # ------------------------------------------------------------- environment
     def _build(self):
         root = T.dexicl_root()
-        sys.path.insert(0, str(root / "dexicl"))          # yam_server.py imports its neighbours by name
+        sys.path.insert(0, str(root / "dex_agent_bench"))          # yam_server.py imports its neighbours by name
         os.environ.update({
             "DEXICL_TRIAL_DIR": str(self.output / "trial"), "DEXICL_SEED": "1",
             "DEXICL_INSTRUCTION": self.info["instruction"],

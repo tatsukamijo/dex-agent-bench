@@ -10,9 +10,9 @@ Task code: BSD-3-Clause (github.com/ycyao216/DexVerse, revision 30cc673).
 
 - `task.py`, `task.json`: the task for our simulator (success test copied from the source).
 - `layouts.json`: where the cubes start in each of the 20 demos, in our world frame. `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
-- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/dexverse_convert.py`): right tool point pose,
+- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`): right tool point pose,
   22 finger joints (measured and commanded), fingertip points, arm joints by inverse kinematics, cube poses.
-- `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/dv_demo_replay.sbatch`.
+- `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/tasks/dv_demo_replay.sbatch`.
 - `demos/index.json`: source episode, length and reachable share of every demo.
 
 What is the person's and what is ours: the wrist path, finger motion and cube motion are the recording. The arm joints

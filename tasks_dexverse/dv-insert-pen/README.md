@@ -10,9 +10,9 @@ success test in `tasks/mdp/utils.py` `factory_insert_success_mask`).
   success test copied from the source).
 - `layouts.json`: where the pen and the holder start in each of the 20 demos, in our world frame.
   `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
-- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/dexverse_convert.py`): right tool point pose,
+- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`): right tool point pose,
   22 finger joints (measured and commanded), fingertip points, arm joints by inverse kinematics, pen and holder poses.
-- `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/dv_demo_replay.sbatch`.
+- `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/tasks/dv_demo_replay.sbatch`.
 - `demos/index.json`: source episode, length and reachable share of every demo, and the scene shift (`scene_shift_m`).
 
 Objects (both at scale 1.0, poses are the pose of the file's origin):
@@ -29,7 +29,7 @@ geometry and transforms are identical, so the recorded poses mean the same in ei
 
 Success (as in the source): either end of the pen, taken as the points (-0.090, 0, 0.0095) and (0.0944, 0, 0.0095) in
 the pen's frame, is horizontally within 0.038 m of the holder's opening centre (0, 0, 0.120 in the holder's frame) and
-more than 0.03 m below it in world z. Checked against the recordings with `scripts/dv_task_check.py dv-insert-pen`:
+more than 0.03 m below it in world z. Checked against the recordings with `scripts/tasks/dv_task_check.py dv-insert-pen`:
 false at the first frame and true at the last frame of all 20 demos.
 
 ## Differences from the source

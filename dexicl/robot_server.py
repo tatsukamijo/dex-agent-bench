@@ -11,7 +11,7 @@ Phases of one server run:
             simulated-time budget. Ends with start_test or when the budget is used up.
   test      scored episodes on fixed seeds, one after the other, each with its own simulated-time budget; no reset, no
             score. With DEXICL_GATED=1 the next episode only starts when the holder of DEXICL_RUNNER_KEY sends `advance`
-            (policy evaluation: dexicl.run_agent_trial runs the agent's policy.py through agent_client/run_policy.py).
+            (policy evaluation: dexicl.run_agent_trial runs the agent's policy.py through clients/mujoco/run_policy.py).
 `finalize` (same key) scores whatever is in progress and writes result.json; the harness sends it when the agent has left.
 
     DEXICL_TASK=pick DEXICL_TRIAL_DIR=... DEXICL_SIDE=right DEXICL_PRACTICE_SIM_TIME=1200 DEXICL_PRACTICE_SEEDS=201,203 \\

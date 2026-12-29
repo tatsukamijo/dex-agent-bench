@@ -9,11 +9,11 @@ success in `tasks/mdp/terminations.py` `hammer_strike_success`).
 - `task.py`, `task.json`: the task for our simulator. Objects keep the source scene's names: `object` (the hammer),
   `hammer_stand`, `hammer_target` (the block with the nail; joint `nail_prismatic`, positive = driven in).
 - `layouts.json`: where the three objects start in each of the 20 demos, in our world frame. `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
-- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/dexverse_convert.py`), including the recorded
+- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`), including the recorded
   poses of the three objects and the nail joint (`obj_hammer_target_joints`).
 - `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands. `demos/index.json`: source episode, length and reachable share of every demo, and the scene shift (`scene_shift_m`).
 
-Check without a simulator: `python scripts/dv_task_check.py dv-hammer-strike` runs `success()` on every demo's recorded
+Check without a simulator: `python scripts/tasks/dv_task_check.py dv-hammer-strike` runs `success()` on every demo's recorded
 states: 20 of 20 consistent (not success at frame 0; first success 3 to 4 frames before the last frame).
 
 ## What is ported

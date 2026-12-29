@@ -40,7 +40,7 @@ is not known yet, and these runs are included in the table.
 | Session | 90 minutes of wall-clock time; the simulator pauses while the model thinks |
 | Reasoning effort | medium; high for Qwen, which has no medium |
 
-`dexicl/configs.py` defines the named configurations. Every run is stamped with the one it used, and the leaderboard shows
+`dex_agent_bench/configs.py` defines the named configurations. Every run is stamped with the one it used, and the leaderboard shows
 one version at a time. Effort is a per-model setting, not part of the configuration.
 
 ## Tasks
@@ -65,17 +65,16 @@ You also need these, which are not in the repo:
 - an Isaac Lab-Arena environment, and the Robocurve checkout with its `jobs/` folder (`ROBOCURVE_ROOT`)
 - the converted YAM + Sharpa robot model and the DexVerse assets
 - the agent CLIs (`DEXICL_CODEX_BIN_DIR`, `DEXICL_CLAUDE_BIN`) and their logins
-- the Robocurve task lists that `bench_enqueue_runs.sh` reads (`runs/yam_lists/`)
 
 The job scripts are written for our Slurm cluster and need their paths and accounts changed to run elsewhere. Run results
-(`runs/`) are not in the repo either. The Python package is called `dexicl`, the project's earlier name.
+(`runs/`) are not in the repo either.
 
 ## Run it
 
 **One run**, on a machine with a GPU:
 
 ```bash
-python -m dexicl.yam_agent_trial --task-dir $ROBOCURVE_ROOT/benchmark-tasks/tasks/din-rail-mount \
+python -m dex_agent_bench.yam_agent_trial --task-dir $ROBOCURVE_ROOT/benchmark-tasks/tasks/din-rail-mount \
   --out runs/agent_trials/rc-din-rail-mount/my_tag/s1 \
   --hand sharpa --tactile force --timeout 5400 --model gpt-6.3-astra --backend codex
 ```
@@ -83,33 +82,46 @@ python -m dexicl.yam_agent_trial --task-dir $ROBOCURVE_ROOT/benchmark-tasks/task
 For a DexVerse task, point `--task-dir` at `tasks_dexverse/<task>`, add `--sim-time 60` and set `DEXICL_DV_LAYOUT` to
 3, 7, 11, 15 or 19. Use `--backend claude` for models that run in Claude Code.
 
-**A model's full pass** (120 runs) goes through a queue. `scripts/bench_enqueue_runs.sh` fills it, and
-`scripts/bench_pool.sbatch` works through it with several simulators per GPU. `docs/TORCH.md` has the commands we use.
+**A model's full pass** (120 runs) goes through a queue. `scripts/bench/bench_enqueue_runs.sh` fills it, and
+`scripts/bench/bench_pool.sbatch` works through it with several simulators per GPU. `docs/TORCH.md` has the commands we use.
 
-**Dashboard:** `python -m dexicl.dashboard` builds a static site in `runs/dashboard/` with the leaderboard, every run's
+**Dashboard:** `python -m dex_agent_bench.dashboard` builds a static site in `runs/dashboard/` with the leaderboard, every run's
 video and transcript, and the configurations.
 
 ## Layout
 
 ```
-dexicl/yam_agent_trial.py    one run: starts the simulator and the agent, then saves the result
-dexicl/yam_server.py         robot server inside Isaac Lab; yam_sharpa.py, yam_force.py and force_control.py support it
-dexicl/run_agent_trial.py    agent container, logins and model endpoints
-dexicl/agent_prompt.py       the prompts
-dexicl/configs.py            named configurations and task lists
-dexicl/dashboard.py          builds the dashboard
-agent_client_yam_sharpa/     what the agent gets: the robot client and its README
-tasks_dexverse/              DexVerse tasks and human demonstrations
-scripts/                     queue, job, serving, video and diagnostic scripts
-tools/                       checks for the robot server, hands and touch sensing
-reports/                     written analyses
+dex_agent_bench/     the benchmark
+  yam_agent_trial.py   one run: starts the simulator and the agent, then saves the result
+  yam_server.py        robot server inside Isaac Lab; yam_sharpa.py and yam_force.py add the hands and force control
+  configs.py           named configurations and task lists
+  dashboard.py         builds the dashboard; behavior.py measures what an agent did in a run
+clients/             what an agent gets: a robot client and its README, one folder per robot
+tasks_dexverse/      DexVerse tasks and human demonstrations
+scripts/
+  bench/               run queue, GPU jobs, usage guards
+  serving/             serve an open-weight model
+  dashboard/           view the dashboard, export run videos
+  tasks/               import, replay and debug tasks
+  mujoco/              jobs of the MuJoCo project
+experiments/         side studies: pixel code policy, human video, generated video
+rax_backend/         RAX baseline, with third_party/rax
+dexicl/              the MuJoCo project, and the agent runtime the benchmark uses
+                     (run_agent_trial.py: container, logins, model endpoints; agent_prompt.py: prompts)
+tasks/               tasks of the MuJoCo project
+tools/               checks for the robot server, hands and touch sensing; builds the robot model
+tests/               quick checks of the repo itself
+docs/, reports/      notes and written analyses
+archive/             old scratch scripts, not maintained
 ```
+
+Run the quick checks with `python -m unittest discover tests`. They need no simulator.
 
 ## Other work in this repo
 
 - **RAX baseline** (`rax_backend/`, `third_party/rax`): the [RAX](https://robot-agent-exploration.com/) harness on the
   same robot. `rax_backend/install.sh` sets it up, including our patch.
-- **Pixel Code Policy** (`pcp/`, `dexicl/pcp_writer.py`): an agent writes a policy offline from demonstrations.
-- **Human and generated video** (`dexicl/hv_writer.py`, `genvid/`): hand motion taken from videos of people.
-- **MuJoCo test beds** (`docs/MUJOCO.md`, `docs/AGENT.md`): the original in-context learning project and an earlier
-  coding-agent setup, with their own tasks in `tasks/`.
+- **Pixel Code Policy** (`experiments/pcp/`): an agent writes a policy offline from demonstrations.
+- **Human and generated video** (`experiments/human_video/`, `experiments/genvid/`): hand motion taken from videos of people.
+- **MuJoCo project** (`docs/MUJOCO.md`, `docs/AGENT.md`): the original in-context learning project and an earlier
+  coding-agent setup.

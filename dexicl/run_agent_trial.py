@@ -3,14 +3,14 @@
     DEXICL_TASK=pick python -m dexicl.run_agent_trial --out <dir> --seed 1 --side right --model claude-opus-5-5
 
 --mode zero-shot (default): one scene (layout seed --seed), no practice and no reset. The agent runs inside an Apptainer
-    container, reaches the robot only through agent_client/ (a socket to dexicl.robot_server on this node), writes and
+    container, reaches the robot only through clients/mujoco/ (a socket to dexicl.robot_server on this node), writes and
     runs whatever it likes and iterates until it calls done or give_up or the episode's simulated time is used up. The
     result is whether the task's scorer counts the scene as a success at that moment. --episodes N > 1 puts N scenes in
     one session (later ones are then no longer zero-shot).
 --mode policy (optional, never run with a model so far): a practice phase with free resets and scoring feedback, after
     which the agent's /workspace/policy.py is run without it on --eval-seeds (logs in <out>/eval).
 The prompts are in dexicl.agent_prompt; docs/AGENT.md describes the protocol and what each switch changes.
-Needs: the python311.sif image, agent_client/_deps (numpy, pillow for the container's python), the claude or codex binary.
+Needs: the python311.sif image, clients/mujoco/_deps (numpy, pillow for the container's python), the claude or codex binary.
 """
 import argparse, json, os, secrets, shutil, subprocess, sys, time
 from multiprocessing.connection import Client
@@ -22,8 +22,8 @@ from dexicl.run_trial import summarize_events, parse_stream, scene_version
 
 PROTOCOL_VERSION = 2
 ROOT = Path(__file__).resolve().parents[1]
-CLIENT_DIR = ROOT / "agent_client"
-EXPERIENCE_DIR = ROOT / "agent_client_experience"
+CLIENT_DIR = ROOT / "clients" / "mujoco"
+EXPERIENCE_DIR = ROOT / "clients" / "mujoco_experience"
 SIF = Path(os.environ.get("DEXICL_SIF", "/scratch/tk3817/sim/containers/python311.sif"))
 PY = Path(os.environ.get("DEXICL_PY", "/scratch/tk3817/vitra/.pixi/envs/sim/bin/python"))
 CLAUDE_BIN = Path(os.environ.get("DEXICL_CLAUDE_BIN", Path.home() / ".local/bin/claude")).resolve()
@@ -38,7 +38,7 @@ CREDENTIALS = (".claude/.credentials.json", ".codex/auth.json")
 CLAUDE_TOKEN_FILE = Path.home() / ".claude" / "bench_token"                # long-lived token; when present no login file is copied into the run
 CLAUDE_TOKEN_MAP = Path(__file__).resolve().parents[1] / "runs" / "claude_token_by_model.json"             # optional {model: file name in ~/.claude}: another account for that model
 
-SERVE_DIR = Path(__file__).resolve().parents[1] / "runs" / "serve"         # address files written by scripts/serve_model.sbatch
+SERVE_DIR = Path(__file__).resolve().parents[1] / "runs" / "serve"         # address files written by scripts/serving/serve_model.sbatch
 SERVED_MODELS = {"qwen4-35b-a3b": "high"}                                 # models that never use a Claude login: their effort level (Qwen4 has no medium)
 
 
@@ -50,7 +50,7 @@ def claude_token_file(cmd):
 
 
 def local_endpoint(model):
-    """{base_url, key, model, weights, job} of a model we serve ourselves (scripts/serve_model.sbatch), or None."""
+    """{base_url, key, model, weights, job} of a model we serve ourselves (scripts/serving/serve_model.sbatch), or None."""
     f = SERVE_DIR / f"{model}.json"
     return json.loads(f.read_text()) if f.exists() else None
 

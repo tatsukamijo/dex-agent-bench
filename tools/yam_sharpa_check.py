@@ -1,5 +1,5 @@
-"""No-GPU check of the YAM + Sharpa Wave backend: dexicl/yam_server.py in stub mode with DEXICL_YAM_HAND=sharpa, driven
-through agent_client_yam_sharpa/robot.py, plus the self-test path. Needs data/yam_sharpa/yam_sharpa_<side>.urdf
+"""No-GPU check of the YAM + Sharpa Wave backend: dex_agent_bench/yam_server.py in stub mode with DEXICL_YAM_HAND=sharpa, driven
+through clients/yam_sharpa/robot.py, plus the self-test path. Needs data/yam_sharpa/yam_sharpa_<side>.urdf
 (tools/yam_sharpa_urdf.py) and the Isaac environment's Python for the server (Isaac Sim is not started).
 
     python tools/yam_sharpa_check.py <benchmark-tasks>/tasks/<task>
@@ -8,10 +8,11 @@ import json, os, secrets, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "agent_client_yam_sharpa"))
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "clients" / "yam_sharpa"))
 os.environ.setdefault("DEXICL_TASK", "pick")
 import numpy as np
-from dexicl import yam_agent_trial as YT, agent_prompt as AP
+from dexicl import agent_prompt as AP
+from dex_agent_bench import yam_agent_trial as YT
 
 
 def server(task_dir, out, extra):
@@ -48,8 +49,8 @@ def main(task_dir):
         assert tr[2, 2] > 0.1 and abs(tr[2, 0]) < 0.02 and tr[0, 0] < -0.08 and tl[0, 0] > 0.08, (tr, tl)
         assert np.allclose(r.joints_to_tips("right", np.zeros(22)), tr, atol=1e-4)
         # the in-hand cameras keep all five fingertips in their picture, hand open, half closed and closed
-        import dexicl.yam_sharpa as YS
-        from dexicl.yam_force import FLEXION
+        import dex_agent_bench.yam_sharpa as YS
+        from dex_agent_bench.yam_force import FLEXION
         d = np.subtract(YS.PALM_CAM_LOOK_AT, YS.PALM_CAM_POS); d = d / np.linalg.norm(d)
         dn = np.array([0.0, 1.0, 0.0]); dn = dn - (dn @ d) * d; dn /= np.linalg.norm(dn)
         Rc = np.column_stack([np.cross(dn, d), dn, d])

@@ -1,6 +1,6 @@
 """No-GPU check of the touch and fingertip-force additions to the YAM + Sharpa Wave backend:
 
-1. dexicl/yam_force.py on a spring: a finger that meets a surface after 0.3 rad of curl settles at its force target,
+1. dex_agent_bench/yam_force.py on a spring: a finger that meets a surface after 0.3 rad of curl settles at its force target,
    a finger without a target is not moved, a lost contact holds, the feedforward torque is bounded;
 2. the client folder each condition is given (no touch / touch / touch + force control): what it must and must not name;
 3. the server in stub mode in both touch modes, through the client.
@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("DEXICL_TASK", "pick")
 import numpy as np
-from dexicl import yam_agent_trial as YT, agent_prompt as AP, yam_force as YF
+from dexicl import agent_prompt as AP
+from dex_agent_bench import yam_agent_trial as YT, yam_force as YF
 
 
 def spring():
@@ -53,7 +54,7 @@ def spring():
 
 
 def clients(tmp):
-    src = ROOT / "agent_client_yam_sharpa"
+    src = ROOT / "clients" / "yam_sharpa"
     base, touch, force = (YT.build_client(src, tmp / n, f) for n, f in (("c0", ()), ("c1", ("tactile",)), ("c2", ("tactile", "force"))))
     txt = {d.name: (d / "robot.py").read_text() + (d / "README.md").read_text() for d in (base, touch, force)}
     for name, t in txt.items():
@@ -186,7 +187,7 @@ def main(task_dir):
         YT.stop_server(srv)
     res = json.loads((out / "result.json").read_text())
     assert res["episodes_run"] == 2 and res["episode_reason"] == ["give_up", "session_ended"] and res["success"] is False, res
-    c3 = YT.build_client(ROOT / "agent_client_yam_sharpa", tmp / "c3", ("tactile", "episodes"))
+    c3 = YT.build_client(ROOT / "clients" / "yam_sharpa", tmp / "c3", ("tactile", "episodes"))
     assert "several episodes" in (c3 / "README.md").read_text() and "several episodes" not in (tmp / "c1" / "README.md").read_text() and "[episodes" not in (c3 / "README.md").read_text()
     p10 = AP.zero_shot_prompt("x", 60, 3600, episodes=10, robot=AP.YAM_SHARPA_TOUCH, same_scene=True)
     assert "10 episodes" in p10 and "same starting state" in p10 and "new object layout" not in p10

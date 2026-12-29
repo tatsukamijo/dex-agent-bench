@@ -12,10 +12,10 @@ Task code: BSD-3-Clause (github.com/ycyao216/DexVerse, revision 30cc673); the ta
   from the source.
 - `layouts.json`: where the tee (`object`) and the goal outline (`goal_tee`) start in each of the 20 demos, in our
   world frame. `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
-- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/dexverse_convert.py`), with the recorded tee
+- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`), with the recorded tee
   and goal poses. `demos/index.json`: source episode, length and reachable share of every demo.
 
-Check without a simulator: `python scripts/dv_task_check.py dv-push-t` evaluates `success()` on every demo's recorded
+Check without a simulator: `python scripts/tasks/dv_task_check.py dv-push-t` evaluates `success()` on every demo's recorded
 object states. Result: not-success at frame 0 and success at the last frame for all 20 demos.
 
 ## What is ported exactly

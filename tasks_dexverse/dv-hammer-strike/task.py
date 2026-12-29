@@ -11,7 +11,7 @@ nail stands upright in the centre of the block's top face: shaft 16 mm thick, fl
 # tasks/config/functional/hammer_strike_cfg.py, success in tasks/mdp/terminations.py `hammer_strike_success`). Same
 # object files, scale, mass and joint gains; the success test is the source's: the joint test and the fingertip
 # forbidden zone at the nail head (see README for what is left out).
-# The whole source scene is shifted by one fixed offset (scripts/dexverse_convert.py) and every object starts where it
+# The whole source scene is shifted by one fixed offset (scripts/tasks/dexverse_convert.py) and every object starts where it
 # started in one of the 20 human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which.
 #
 # Values and where they come from (hammer_strike_cfg.py unless said otherwise):
@@ -82,7 +82,7 @@ OBJECTS = [
 # from the hand description). The source has one hand (5 points); here both hands are tested (10 points).
 # success() gets object states only, so the points are read from the simulator by a dvkit on_step callback, which runs
 # after every control step just before success()/score(). If reading them fails, one "DV_ZONE_GATE ERROR" line goes to
-# the server log and no step counts as a success. Without a simulator (scripts/dv_task_check.py: recorded object states
+# the server log and no step counts as a success. Without a simulator (scripts/tasks/dv_task_check.py: recorded object states
 # only) there are no points and the zone is not tested.
 ZONE_OBJECT = "hammer_target"            # the zones are fixed in this object's root frame
 ZONES = (

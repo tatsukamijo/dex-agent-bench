@@ -10,9 +10,9 @@ Task code: BSD-3-Clause (github.com/ycyao216/DexVerse, revision 30cc673): `tasks
 - `task.py`, `task.json`: the task for our simulator (success test copied from the source, see below).
 - `layouts.json`: where the can (`object`), the bowl (`bowl`) and the source's hidden goal prim (`success_marker`) start
   in each of the 20 demos, in our world frame. `DEXICL_DV_LAYOUT=k` starts the task from demo k's layout.
-- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/dexverse_convert.py`): right tool point pose,
+- `demos/demo_NN.npz`: demo NN on our robot at 20 Hz (fields in `scripts/tasks/dexverse_convert.py`): right tool point pose,
   22 finger joints (measured and commanded), fingertip points, arm joints by inverse kinematics, object poses.
-- `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/dv_demo_replay.sbatch`.
+- `demos/demo_NN.steps.jsonl`: the same motion as joint-target commands, for `scripts/tasks/dv_demo_replay.sbatch`.
 - `demos/index.json`: source episode, length and reachable share of every demo, and the scene shift
   (`scene_shift_m`: +0.50, -0.20, +0.1475 m).
 
@@ -38,7 +38,7 @@ All four at the same step (the source's `lift_and_tilt_with_contact_zones` with 
    in the can's frame, radius 30 mm, 10 mm thick, axis along the can's axis). In the simulator only: the CPU check
    has no fingertip points and evaluates 1 to 3.
 
-`scripts/dv_task_check.py dv-pour-can` evaluates this on the recorded object states: false at frame 0 and true at the
+`scripts/tasks/dv_task_check.py dv-pour-can` evaluates this on the recorded object states: false at frame 0 and true at the
 last frame in all 20 demos. In 19 demos it is true for the last 3 or 4 frames only, which matches the source recorder
 (`scripts/record_demos.py`, `--num_success_steps` default 10) stopping after 10 consecutive successful steps at 60 Hz.
 In demo 15 (106 frames) it is true at frames 73 to 75 (0.15 s, about 9 source steps), false while the can sinks below

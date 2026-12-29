@@ -10,7 +10,7 @@ cabinet  (DEXICL_TASK=cabinet): a tall dark wooden cabinet (after the image of a
          pulled firmly (high joint friction within CATCH_ANGLE of closed).
 
 Same rig, task frame, executor, cameras and observation text as the other DexJoCo tasks (dexicl.mw_env.RigEnv); the scene is
-the Sharpa microwave scene with the microwave and hot dog removed, as in dexicl.bottle_env. See docs/DOORS.md.
+the Sharpa microwave scene with the microwave and hot dog removed, as in dexicl.bottle_env.
 """
 import math
 import xml.etree.ElementTree as ET

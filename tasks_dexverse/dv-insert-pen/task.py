@@ -6,7 +6,7 @@ of the bases and 15 to 25 cm right of the midline and cannot be moved. Nothing e
 """
 # Port of DexVerse's Dexverse-InsertPen-v0 (github.com/ycyao216/DexVerse, BSD-3-Clause, revision 30cc673;
 # tasks/config/contact_rich/insertpen_cfg.py). Same object files, scale, masses and success test. The whole source scene
-# is shifted by one fixed offset (scripts/dexverse_convert.py) and both objects start where they started in one of the 20
+# is shifted by one fixed offset (scripts/tasks/dexverse_convert.py) and both objects start where they started in one of the 20
 # human teleop demos of that task: DEXICL_DV_LAYOUT (0..19, default 0) picks which; demos/demo_NN.* is that demo.
 #
 # Object files: the source does not load model_pen_0.usd / model_pen_holder001_0.usd directly but the copies that

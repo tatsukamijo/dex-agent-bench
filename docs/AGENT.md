@@ -2,7 +2,7 @@
 
 An agent with a shell works a task on the DexJoCo rig (two Panda arms with Sharpa Wave hands) through code and
 commands of its own. `dexicl/run_agent_trial.py` runs a trial; `dexicl/agent_prompt.py` holds the system prompts;
-`agent_client/` is everything the agent can call. The tool-calling mode (`run_trial.py`, `move_to`) is unchanged.
+`clients/mujoco/` is everything the agent can call. The tool-calling mode (`run_trial.py`, `move_to`) is unchanged.
 
 ## Zero-shot trial (default)
 
@@ -18,7 +18,7 @@ motion counts) is used up. The task's scorer then judges the scene as it stands;
 Limits on the session: `--timeout` wall-clock seconds (default 7200) and `--max-turns` (600).
 
 `trial.json`: `success`, `test_success`, `episode_results`, token usage, `code_files`. One session per seed gives
-independent zero-shot samples (`scripts/agent_trials.sbatch pick <tag> "1 3 5"`). `--episodes N` > 1 puts N scenes in
+independent zero-shot samples (`scripts/mujoco/agent_trials.sbatch pick <tag> "1 3 5"`). `--episodes N` > 1 puts N scenes in
 one session as protocol 1 did; the later ones then benefit from the earlier ones and are not zero-shot.
 
 Compared with protocol 1 (the runs of 2026-10-20/21 under `/scratch/tk3817/vitra/outputs/agent_trials`: three scenes
@@ -28,10 +28,10 @@ table below and a prompt written for this mode. Numbers are not directly compara
 ## Policy mode (optional, `--mode policy`)
 
 Not the default and never run with a model. A practice phase (`--practice-time`, default 1200 simulated seconds) with
-`reset()` and `score()`, after which `agent_client/run_policy.py --eval` runs the agent's `/workspace/policy.py` without
+`reset()` and `score()`, after which `clients/mujoco/run_policy.py --eval` runs the agent's `/workspace/policy.py` without
 it on `--eval-seeds` (fresh server, no reset or feedback, a container without the agent binary or credentials, one
 process per episode). Logs in `<out>/eval/`; `trial.json` gets `policy_eval`. The agent-side calls are documented in
-`agent_client/PRACTICE.md`.
+`clients/mujoco/PRACTICE.md`.
 
 `--workspace-from <trial dir>` (either mode) starts from an earlier trial's workspace files.
 
@@ -61,7 +61,7 @@ Protocol 1 gave none of the first four: its agent fitted the fixed camera by han
   rebuilds the scene. (The first protocol-1 trial was stuck in episode 1 by an IK failure inside the episode end.)
 * The message at an episode boundary reaches the agent (`obs.message`, `obs.feedback`); in protocol 1 it was
   overwritten by the next observation's text.
-* The experience database is off unless `--prior-port` is given; its client lives in `agent_client_experience/` and is
+* The experience database is off unless `--prior-port` is given; its client lives in `clients/mujoco_experience/` and is
   only mounted then. The prompt does not mention it otherwise.
 * The agent's and Codex's login files are copied into the container's home at launch and deleted when the session
   ends, before the policy is evaluated. The agent can still read them while it runs.
@@ -92,4 +92,4 @@ python -m dexicl.run_agent_trial --out /scratch/$USER/claude_tmp/agent_dry --dry
 `dexicl/ref_policies/pick.py` is a reference solution of the pick task that uses only the agent's API (depth
 localisation, thumb-post top grasp, contact check, retry). It is not shown to the agent.
 
-Launcher: `sbatch scripts/agent_trials.sbatch pick <tag> "1 3 5"` (one zero-shot session per seed).
+Launcher: `sbatch scripts/mujoco/agent_trials.sbatch pick <tag> "1 3 5"` (one zero-shot session per seed).

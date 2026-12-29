@@ -1,5 +1,5 @@
-"""No-GPU check of the Robocurve/YAM backend: dexicl/yam_server.py in stub mode (kinematics only, grey cameras) driven
-through agent_client_yam/robot.py, plus the scripted-demo path. Needs the Isaac environment's Python for the server
+"""No-GPU check of the Robocurve/YAM backend: dex_agent_bench/yam_server.py in stub mode (kinematics only, grey cameras) driven
+through clients/yam/robot.py, plus the scripted-demo path. Needs the Isaac environment's Python for the server
 (yam_arena is imported, Isaac Sim is not started).
 
     python tools/yam_server_check.py <benchmark-tasks>/tasks/<task>
@@ -8,10 +8,11 @@ import json, os, secrets, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "agent_client_yam"))
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "clients" / "yam"))
 os.environ.setdefault("DEXICL_TASK", "pick")
 import numpy as np
-from dexicl import yam_agent_trial as YT, run_agent_trial as RT
+from dexicl import run_agent_trial as RT
+from dex_agent_bench import yam_agent_trial as YT
 
 
 def main(task_dir):
