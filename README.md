@@ -94,6 +94,7 @@ video and transcript, and the configurations.
 dex_agent_bench/     the benchmark
   yam_agent_trial.py   one run: starts the simulator and the agent, then saves the result
   yam_server.py        robot server inside Isaac Lab; yam_sharpa.py and yam_force.py add the hands and force control
+  agent_runtime.py     agent container, logins and model endpoints; agent_prompt.py holds the prompts
   configs.py           named configurations and task lists
   dashboard.py         builds the dashboard; behavior.py measures what an agent did in a run
 clients/             what an agent gets: a robot client and its README, one folder per robot
@@ -103,16 +104,11 @@ scripts/
   serving/             serve an open-weight model
   dashboard/           view the dashboard, export run videos
   tasks/               import, replay and debug tasks
-  mujoco/              jobs of the MuJoCo project
 experiments/         side studies: pixel code policy, human video, generated video
 rax_backend/         RAX baseline, with third_party/rax
-dexicl/              the MuJoCo project, and the agent runtime the benchmark uses
-                     (run_agent_trial.py: container, logins, model endpoints; agent_prompt.py: prompts)
-tasks/               tasks of the MuJoCo project
 tools/               checks for the robot server, hands and touch sensing; builds the robot model
 tests/               quick checks of the repo itself
 docs/, reports/      notes and written analyses
-archive/             old scratch scripts, not maintained
 ```
 
 Run the quick checks with `python -m unittest discover tests`. They need no simulator.
@@ -123,5 +119,5 @@ Run the quick checks with `python -m unittest discover tests`. They need no simu
   same robot. `rax_backend/install.sh` sets it up, including our patch.
 - **Pixel Code Policy** (`experiments/pcp/`): an agent writes a policy offline from demonstrations.
 - **Human and generated video** (`experiments/human_video/`, `experiments/genvid/`): hand motion taken from videos of people.
-- **MuJoCo project** (`docs/MUJOCO.md`, `docs/AGENT.md`): the original in-context learning project and an earlier
-  coding-agent setup.
+
+The MuJoCo project this repo started as is at the tag `mujoco-final`.

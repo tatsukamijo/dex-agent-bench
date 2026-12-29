@@ -24,7 +24,7 @@ for k in $DEMOS; do
   n=$(printf %02d "$k"); G=$SIM/runs/demo_replays/$T/demo_$n; rm -rf "$G"; mkdir -p "$G"
   export DEXICL_DV_LAYOUT=$k DEXICL_YAM_REPLAY=$SIM/tasks_dexverse/$T/demos/demo_$n.steps.jsonl
   timeout 1500 $PY -m dex_agent_bench.yam_agent_trial --task-dir "$SIM/tasks_dexverse/$T" --seed 1 --demo --hand sharpa --tactile obs --out "$G" 2>&1 | grep -v -i warning | tail -4
-  pkill -KILL -u "$USER" -P $$ -f 'dexicl/[y]am_server.py' 2>/dev/null
+  pkill -KILL -u "$USER" -P $$ -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
   echo "DEMO $k result: $(cut -c1-220 $G/result.json 2>/dev/null)"; grep -h "Traceback" -A4 $G/robot_server.log 2>/dev/null | head -8
 done
 echo DV_DEMO_DONE

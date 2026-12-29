@@ -1,7 +1,7 @@
 """Fingertip force tracking for the Sharpa Wave hand on the Isaac backend (numpy only; no simulator in this file).
 
 The scheme of CARD (Dai et al., "Contact-Anchored Retargeting for Dexterous Manipulation", arXiv:2610.36539, Sec. 3.4,
-Eq. 4 and Fig. 5), as dexicl/force_control.py has it for MuJoCo: per finger, an integral-dominant admittance loop on the
+Eq. 4 and Fig. 5): per finger, an integral-dominant admittance loop on the
 fingertip's normal-force error closes the finger along a fixed flexion synergy, on top of the commanded joint targets,
 and a Jacobian-transpose feedforward torque is added while the fingertip is in contact:
 

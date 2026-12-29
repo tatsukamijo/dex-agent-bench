@@ -1,7 +1,0 @@
-{
-  "title": "Put a hot dog in the microwave, close it and start it",
-  "instruction": "Put the hot dog in the microwave, close the door, and press the START button.",
-  "scoring": "Success if the START button is touched while the door is closed and the hot dog is inside the microwave, and the door is closed with the hot dog inside when the episode ends (dexicl/mw_env.py: MicrowaveEnv.success).",
-  "run_limit": "180 s of simulated robot time (run_agent_trial --sim-time)",
-  "env": "DEXICL_TASK=microwave"
-}

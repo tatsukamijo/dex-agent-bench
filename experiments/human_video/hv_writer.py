@@ -11,10 +11,8 @@ run on the robot here. What it leaves in /workspace/human_video_skills is later 
 import argparse, json, os, shutil, sys, tempfile, time
 from pathlib import Path
 
-os.environ.setdefault("DEXICL_TASK", "pick")
-from dexicl import run_agent_trial as RT
-from dexicl.run_trial import parse_stream
-from dex_agent_bench.yam_agent_trial import build_client, DEPS_DIR
+from dex_agent_bench import agent_runtime as RT
+from dex_agent_bench.yam_agent_trial import build_client
 
 ROOT = Path(__file__).resolve().parents[2]
 WS_ROOT = Path(os.environ.get("DEXICL_YAM_WS_ROOT", "/scratch/tk3817/claude_tmp/yam_ws"))
@@ -72,7 +70,7 @@ def run(task_dir, clips, out, model="gpt-6-astra", effort="medium", timeout=3600
             "-C", "/workspace", "-m", model, "-c", 'web_search="disabled"', "-c", f'model_reasoning_effort="{effort}"',
             *sum((["--disable", f] for f in RT.CODEX_DISABLED_FEATURES), []), "-o", "/workspace/home/last_message.txt", prompt]
     cmd = [RT.APPTAINER, "exec", "--contain", "--cleanenv", "--pid", "--pwd", "/workspace", "--home", f"{home}:/workspace/home", "--env", env,
-           "--bind", f"{ws}:/workspace", "--bind", f"{client}:/workspace/client:ro", "--bind", f"{DEPS_DIR}:/workspace/client/_deps:ro",
+           "--bind", f"{ws}:/workspace", "--bind", f"{client}:/workspace/client:ro", "--bind", f"{RT.DEPS_DIR}:/workspace/client/_deps:ro",
            "--bind", f"{RT.CODEX_BIN_DIR}:/opt/codex/bin:ro", str(RT.SIF), *argv]
     cred_src, cred_dst = Path.home() / ".codex" / "auth.json", home / ".codex" / "auth.json"
     t0, rc = time.time(), None
@@ -86,7 +84,7 @@ def run(task_dir, clips, out, model="gpt-6-astra", effort="medium", timeout=3600
             shutil.move(str(ws), str(out / "ws"))
         except Exception as e:
             print("workspace not moved:", e, file=sys.stderr)
-    calls, texts, usage, _, _ = RT.summarize_codex_events(parse_stream(out / "stream.jsonl"))
+    calls, texts, usage, _, _ = RT.summarize_codex_events(RT.parse_stream(out / "stream.jsonl"))
     skills = out / "ws" / "human_video_skills"
     files = sorted(str(p.relative_to(skills)) for p in skills.rglob("*") if p.is_file() and "__pycache__" not in p.parts) if skills.exists() else []
     trial = {**cfg, "returncode": rc, "wall_s": round(time.time() - t0, 1), "n_tool_calls": len(calls), "usage": usage, "final_text": texts[-1][:4000] if texts else "",

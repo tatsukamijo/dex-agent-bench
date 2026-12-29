@@ -24,7 +24,7 @@ for item in "$@"; do
     export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SLURM_JOB_ID:-local} DEXICL_YAM_START_WAIT=900
     mkdir -p "$DEXICL_YAM_WS_ROOT"; G=$SIM/runs/agent_trials/rc-$T/screen_grip_demo/s1; rm -rf "$G"
     timeout 1500 /scratch/tk3817/vitra/.pixi/envs/sim/bin/python -m dex_agent_bench.yam_agent_trial --task-dir "$RC/benchmark-tasks/tasks/$T" --seed 1 --demo --out "$G" 2>&1 | grep -v -i warning | tail -3
-    pkill -KILL -u "$USER" -f 'dexicl/[y]am_server.py' 2>/dev/null
+    pkill -KILL -u "$USER" -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
     echo "REF A $T: $(cut -c1-160 $G/result.json 2>/dev/null)" )
   else (
     source $RC/jobs/env.sh; source $ARENA_DIR/yam.env

@@ -4,7 +4,7 @@ import json, random, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from PIL import Image, ImageDraw, ImageFont
-import dexicl.run_agent_trial as RT
+from dex_agent_bench import agent_runtime as RT
 
 model, effort = sys.argv[1], (sys.argv[2:] or ["high"])[0]
 ep = RT.local_endpoint(model); info = RT.endpoint_info(ep) if ep else None
@@ -19,7 +19,7 @@ for i in range(N):
 (home / ".claude.json").write_text(json.dumps({"hasCompletedOnboarding": True}))
 prompt = ("Open view_0.png, view_1.png, view_2.png and view_3.png with the Read tool, all four in one parallel batch of calls. Each shows a number and a coloured rectangle. Look at them yourself, do not process them with code. "
           "Then, in a separate Bash call, compute the sum of the four numbers with python3, and write answer.json: {\"numbers\": [a, b, c, d], \"colours\": [a, b, c, d], \"sum\": s}.")
-cmd = RT.container_cmd(ws, home, "0", "x", ["--bind", f"{RT.CLAUDE_BIN}:/usr/local/bin/claude:ro"], {"PATH": "/usr/local/bin:/usr/bin:/bin", "CLAUDE_CONFIG_DIR": "/workspace/home/.claude", "DISABLE_AUTOUPDATER": "1"},
+cmd = RT.container_cmd(ws, ws / "client", home, "0", "x", ["--bind", f"{RT.CLAUDE_BIN}:/usr/local/bin/claude:ro"], {"PATH": "/usr/local/bin:/usr/bin:/bin", "CLAUDE_CONFIG_DIR": "/workspace/home/.claude", "DISABLE_AUTOUPDATER": "1"},
                        ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model, "--effort", effort, "--tools", RT.CLAUDE_TOOLS,
                         "--dangerously-skip-permissions", "--max-turns", "20", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"])
 t0 = time.time(); rc = RT.run_agent(cmd, out, 600)

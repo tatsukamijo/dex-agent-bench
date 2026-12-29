@@ -1,7 +1,0 @@
-{
-  "title": "Open a cabinet door",
-  "instruction": "Open the door of the cabinet's middle compartment by at least 60 degrees.",
-  "scoring": "Success if the door is open by at least 60 degrees (dexicl/door_env.py: CabinetEnv.success).",
-  "run_limit": "180 s of simulated robot time (run_agent_trial --sim-time)",
-  "env": "DEXICL_TASK=cabinet"
-}

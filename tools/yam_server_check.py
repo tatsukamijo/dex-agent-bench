@@ -9,9 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "clients" / "yam"))
-os.environ.setdefault("DEXICL_TASK", "pick")
 import numpy as np
-from dexicl import run_agent_trial as RT
+from dex_agent_bench import agent_runtime as RT
 from dex_agent_bench import yam_agent_trial as YT
 
 

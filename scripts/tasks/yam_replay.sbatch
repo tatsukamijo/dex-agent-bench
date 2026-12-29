@@ -25,7 +25,7 @@ a=(--task-dir "$RC/benchmark-tasks/tasks/$T" --seed "$SEED" --demo --out "$G")
 [ "$HAND" != - ] && a+=(--hand "$HAND"); [ "$TACT" != - ] && a+=(--tactile "$TACT")
 echo "host=$(hostname) replay of $SRC"; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 timeout 1500 $PY -m dex_agent_bench.yam_agent_trial "${a[@]}" 2>&1 | grep -v -i warning | tail -6
-pkill -KILL -u "$USER" -P $$ -f 'dexicl/[y]am_server.py' 2>/dev/null
+pkill -KILL -u "$USER" -P $$ -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
 echo "REPLAY result: $(cat $G/result.json 2>/dev/null | cut -c1-200)"; echo "original:      $(cat $SRC/result.json | cut -c1-200)"
 grep -h "\[diag\]\|Traceback" -A3 $G/robot_server.log | head -20; wc -l $G/diag.jsonl 2>/dev/null
 echo REPLAY_DONE

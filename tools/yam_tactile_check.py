@@ -12,9 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("DEXICL_TASK", "pick")
 import numpy as np
-from dexicl import agent_prompt as AP
+from dex_agent_bench import agent_prompt as AP
 from dex_agent_bench import yam_agent_trial as YT, yam_force as YF
 
 

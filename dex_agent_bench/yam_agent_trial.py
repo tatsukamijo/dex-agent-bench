@@ -3,24 +3,20 @@
     python -m dex_agent_bench.yam_agent_trial --task-dir <benchmark-tasks>/tasks/<task> --out <dir> --model gpt-6-astra --backend codex
     python -m dex_agent_bench.yam_agent_trial --task-dir ... --out <dir> --demo        # no agent: the task file's scripted demo
 
-The protocol of dexicl.run_agent_trial in zero-shot mode (same container, same agent command, same rules), with
-dex_agent_bench/yam_server.py as the robot server (started with the Isaac environment's Python, which needs a GPU) and
+One scene, no practice: the agent works in a container with a shell (dex_agent_bench.agent_runtime) and reaches the robot
+only through the client, with dex_agent_bench/yam_server.py as the robot server (started with the Isaac environment's Python, which needs a GPU) and
 clients/yam/ as the client. The agent is told the task's `instruction` from its task.json and nothing else about the
 scene: not the task file's docstring, not task.json's `setup`. The simulated-time limit is the task's own step limit
-(task.json `run_limit`, at 20 Hz) unless --sim-time is given. The run folder has the same files as a MuJoCo trial
-(trial.json, result.json, steps.jsonl, stream.jsonl, rollout.mp4), so dex_agent_bench.dashboard shows it.
+(task.json `run_limit`, at 20 Hz) unless --sim-time is given. The run folder (
+trial.json, result.json, steps.jsonl, stream.jsonl, rollout.mp4), so dex_agent_bench.dashboard shows it.
 """
 import argparse, hashlib, json, os, re, secrets, shutil, signal, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
-os.environ.setdefault("DEXICL_TASK", "pick")       # dexicl.run_agent_trial reads a MuJoCo task name on import; none is used here
-from dexicl import agent_prompt as AP, run_agent_trial as RT
-from dex_agent_bench import configs as CF
-from dexicl.run_trial import parse_stream, summarize_events
+from dex_agent_bench import agent_prompt as AP, agent_runtime as RT, configs as CF
 
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT_DIR = ROOT / "clients" / "yam"
-DEPS_DIR = ROOT / "clients" / "mujoco" / "_deps"         # numpy and pillow for the container's python
 ROBOCURVE = Path(os.environ.get("ROBOCURVE_ROOT", "/projects/work/yang-lab/users/tk3817/robocurve"))
 CONTROL_HZ = 20.0
 
@@ -249,8 +245,7 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
             if "error" in r:
                 config["demo_error"] = r["error"]; print("demo:", r["error"], file=sys.stderr)
         else:
-            RT.CLIENT_DIR = client_dir                      # container_cmd binds this as /workspace/client
-            binds = ["--bind", f"{DEPS_DIR}:/workspace/client/_deps:ro"] if DEPS_DIR.is_dir() else []
+            binds = ["--bind", f"{RT.DEPS_DIR}:/workspace/client/_deps:ro"] if RT.DEPS_DIR.is_dir() else []
             extra = {}
             if internet:                                    # pip needs room: the container's /tmp is a 64 MB tmpfs
                 (home / "tmp").mkdir(parents=True, exist_ok=True)
@@ -273,7 +268,7 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
                 argv = ["claude", "-p", AP.KICKOFF, "--output-format", "stream-json", "--verbose", "--model", model, "--effort", effort,
                         "--system-prompt", sys_prompt, "--tools", RT.CLAUDE_TOOLS + net_tools, "--dangerously-skip-permissions", "--max-turns", str(max_turns),
                         "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"]
-            cmd = RT.container_cmd(ws, home, "__PORT__", "__TOKEN__", binds, extra, argv)
+            cmd = RT.container_cmd(ws, client_dir, home, "__PORT__", "__TOKEN__", binds, extra, argv)
             cmd.insert(cmd.index("exec") + 1, "--pid")          # own process list: the server's environment is not readable from inside
             (out / "agent_cmd.json").write_text(json.dumps(cmd, indent=1))
             if cred_src:
@@ -305,8 +300,8 @@ def run(task_dir, out, seed=1, model="gpt-6-astra", backend="codex", sim_time=No
     for junk in (".local", ".cache", "tmp"):                # what pip put there is named in trial.json, not kept
         shutil.rmtree(home / junk, ignore_errors=True)
     if not demo:
-        events = parse_stream(out / "stream.jsonl")
-        calls, texts, usage, _, result = (RT.summarize_codex_events if backend == "codex" else summarize_events)(events)
+        events = RT.parse_stream(out / "stream.jsonl")
+        calls, texts, usage, _, result = (RT.summarize_codex_events if backend == "codex" else RT.summarize_events)(events)
         if backend == "codex" and (home / "last_message.txt").exists():
             texts.append((home / "last_message.txt").read_text())
     log = [json.loads(l) for l in open(out / "steps.jsonl")] if (out / "steps.jsonl").exists() else []

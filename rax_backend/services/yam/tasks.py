@@ -34,8 +34,8 @@ def catalog():
     return json.loads(path.read_text())
 
 
-def dexicl_root() -> Path:
-    return Path(os.environ.get("DEXICL_ROOT") or catalog()["dexicl_root"])
+def repo_root() -> Path:
+    return Path(os.environ.get("DEXICL_ROOT") or catalog()["repo_root"])
 
 
 def task_names():
@@ -48,7 +48,7 @@ def task_info(task):
         entry = catalog()["tasks"][task]
     except KeyError:
         raise ValueError(f"Unknown YAM task: {task!r}; supported: {', '.join(task_names())}") from None
-    task_dir = dexicl_root() / entry["task_dir"]
+    task_dir = repo_root() / entry["task_dir"]
     meta = json.loads((task_dir / "task.json").read_text())
     steps = re.search(r"(\d+)\s*steps", str(meta.get("run_limit", "")))
     if not steps:

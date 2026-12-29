@@ -1,8 +1,6 @@
 .venv/
 __pycache__/
 *.pyc
-archive/scratch_mcp_test/out.jsonl
-archive/scratch_mcp_test/err.txt
 *.png
 *.mp4
 .claude/daily-reports/
@@ -12,11 +10,6 @@ archive/scratch_mcp_test/err.txt
 /third_party
 *.egg-info/
 *.gif
-MUJOCO_LOG.TXT
-archive/scratch_scene/scene_probe.xml
-archive/scratch_mcp_test/dbg.txt
-archive/scratch_mcp_test/input.jsonl
-archive/scratch_mcp_test/latest
 
-# numpy + pillow vendored for the container python in coding-agent mode (see dexicl/run_agent_trial.py)
-clients/mujoco/_deps/
+# numpy and pillow for the container's python (dex_agent_bench/agent_runtime.py)
+clients/_deps/

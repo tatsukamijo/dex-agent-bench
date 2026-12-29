@@ -11,9 +11,7 @@ is in ws/candidate_1). Same container and agent command as dex_agent_bench.yam_a
 import argparse, json, os, shutil, sys, tempfile, time
 from pathlib import Path
 
-os.environ.setdefault("DEXICL_TASK", "pick")
-from dexicl import run_agent_trial as RT
-from dexicl.run_trial import parse_stream
+from dex_agent_bench import agent_runtime as RT
 
 ROOT = Path(__file__).resolve().parents[2]
 PCP = Path(os.environ.get("PCP_REPO", "/projects/work/yang-lab/users/tk3817/sim/pcp/PixelCodePolicy"))
@@ -72,7 +70,7 @@ def run(demos, config, out, model="gpt-6-astra", effort="xhigh", timeout=14400, 
         except Exception as e:
             print("workspace not moved:", e, file=sys.stderr)
     ws = out / "ws"
-    events = parse_stream(out / "stream.jsonl")
+    events = RT.parse_stream(out / "stream.jsonl")
     calls, texts, usage, _, result = RT.summarize_codex_events(events)
     cand = ws / "candidate_1"
     files = sorted(str(p.relative_to(cand)) for p in cand.rglob("*") if p.is_file()) if cand.exists() else []

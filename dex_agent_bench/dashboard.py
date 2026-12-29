@@ -5,7 +5,7 @@
 Writes <out>/index.html (dex_agent_bench/dashboard_page.html), runs.json (one summary per trial), harness.json (what every
 agent is given: the API README, the client source, the task files, the prompt source, the repo commit), and per trial
 run/<id>.json (prompt, config, result, the transcript of what the agent said, wrote and ran, the files it left, its
-saved camera images, `behavior` = dex_agent_bench.behavior on the logs, `analysis` = the run folder's analysis.json if present) with media/<id>.mp4 (the rollout video of dexicl.trial_viewer, if rendered). No simulator needed.
+saved camera images, `behavior` = dex_agent_bench.behavior on the logs, `analysis` = the run folder's analysis.json if present) with media/<id>.mp4 (the rollout video, if rendered). No simulator needed.
 A trial is any directory with a trial.json; its id is <task>-<tag>-<dir> with underscores turned into hyphens.
 """
 import argparse, json, os, re, shutil, subprocess
@@ -95,11 +95,11 @@ def transcript(d):
     return turns
 
 
-VIDEO_FPS = 10            # dexicl.trial_viewer: one frame per 0.1 s of simulated time
+VIDEO_FPS = 10            # one frame per 0.1 s of simulated time
 
 
 def video_frames(steps, n_episodes=1):
-    """Frame span [f0, f1) of every log entry in the rollout video, following dexicl.trial_viewer.replay: 1 s on the
+    """Frame span [f0, f1) of every log entry in the rollout video of a MuJoCo run (older runs): 1 s on the
     initial scene, one frame per two control ticks of a motion, one frame per note, and the holds it adds elsewhere.
     Returns False if the log has an entry whose frame count the log alone does not give."""
     f = 1 + VIDEO_FPS
@@ -446,10 +446,9 @@ def harness():
         dirty = bool(subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout.strip())
     except Exception:
         commit, dirty = "", False
-    tasks = {p.parent.name: json.loads(p.read_text()) for p in sorted((ROOT / "tasks").glob("*/task.json"))}
-    docs = [("API README the agent reads (clients/mujoco/README.md)", "clients/mujoco/README.md"), ("Robot client (clients/mujoco/robot.py)", "clients/mujoco/robot.py"),
-            ("Prompt source (dexicl/agent_prompt.py)", "dexicl/agent_prompt.py"), ("Protocol notes (docs/AGENT.md)", "docs/AGENT.md"),
-            ("Robot server (dexicl/robot_server.py)", "dexicl/robot_server.py"), ("Trial runner (dexicl/run_agent_trial.py)", "dexicl/run_agent_trial.py"),
+    tasks = {p.parent.name: json.loads(p.read_text()) for p in sorted((ROOT / "tasks_dexverse").glob("*/task.json"))}
+    docs = [("Prompt source (dex_agent_bench/agent_prompt.py)", "dex_agent_bench/agent_prompt.py"),
+            ("Agent container and logins (dex_agent_bench/agent_runtime.py)", "dex_agent_bench/agent_runtime.py"),
             ("Robocurve tasks: API README the agent reads (clients/yam/README.md)", "clients/yam/README.md"),
             ("Robocurve tasks: robot client (clients/yam/robot.py)", "clients/yam/robot.py"),
             ("Robocurve tasks with Sharpa Wave hands: API README the agent reads (clients/yam_sharpa/README.md)", "clients/yam_sharpa/README.md"),

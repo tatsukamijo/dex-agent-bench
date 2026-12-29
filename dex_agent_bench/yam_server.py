@@ -1,7 +1,7 @@
 """Robot server for the Robocurve benchmark tasks: two I2RT YAM arms with parallel grippers in Isaac Lab-Arena.
 
-The same socket protocol and zero-shot rules as dexicl.robot_server (one scene, no reset, the agent works until it calls
-done or give_up or the task's step limit is used up), on a different simulator. Run as a script with the Python of the
+The agent's client talks to it over a socket (one scene, no reset, the agent works until it calls
+done or give_up or the task's step limit is used up). Run as a script with the Python of the
 Isaac Lab-Arena environment that has `yam_arena` installed (github.com/kairosiann/yam-isaac-lab-arena); it imports
 nothing else from this repository:
 
@@ -92,7 +92,7 @@ class IsaacSim:
         kw = {} if jitter is None else {"object_jitter": float(jitter)}
         self.emb = YamArenaEmbodiment(task=task, control_hz=CONTROL_HZ, cam_width=RENDER_W, cam_height=RENDER_H, **kw)
         _tolerant_asset_fix()
-        self.Action, self.scene = Action, Scene(id="dexicl", instruction=instruction)
+        self.Action, self.scene = Action, Scene(id="dex_agent_bench", instruction=instruction)
         self.palm_cams = bool(self.H) and self.H.move_wrist_cameras(self.emb)     # before the simulator is built (first reset)
         self.task, self.rig, self.depth_on = self.emb.task, self.emb.rig, depth
         self.low, self.high = np.asarray(self.emb._low, float), np.asarray(self.emb._high, float)

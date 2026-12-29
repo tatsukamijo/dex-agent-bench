@@ -111,7 +111,7 @@ function parseDefs(text,file,origin){const L=String(text||'').split('\n'),out=[]
   if(m[3].startsWith('__'))continue;out.push({name:m[3],kind:cls&&ind>clsIndent?cls+'.'+m[3]:m[3],file,origin,line:i+1,src:L.slice(i,j).join('\n')})}
  return out}
 const defCache=new Map();
-function defsFor(d){if(defCache.has(d.id))return defCache.get(d.id);const path=d.suite==='mujoco'?'clients/mujoco/robot.py':d.embodiment==='yam+sharpa'?'clients/yam_sharpa/robot.py':'clients/yam/robot.py';
+function defsFor(d){if(defCache.has(d.id))return defCache.get(d.id);const path=d.embodiment==='yam+sharpa'?'clients/yam_sharpa/robot.py':'clients/yam/robot.py';
  const client=arr(HARNESS.docs).find(x=>x.path===path),readme=arr(HARNESS.docs).find(x=>x.path===path.replace('robot.py','README.md'));const map=new Map();
  const add=x=>{if(!map.has(x.name))map.set(x.name,[]);map.get(x.name).push(x)};
  if(client)parseDefs(client.text,path,'Robot client the agent was given').forEach(add);

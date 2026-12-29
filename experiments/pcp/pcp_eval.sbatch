@@ -26,7 +26,7 @@ echo "host=$(hostname) task=$T policy=$BUNDLE tag=$TAG layouts=[$LAYOUTS]"; nvid
 for k in $LAYOUTS; do
   n=$(printf %02d "$k"); G=$SIM/runs/agent_trials/rc-$T/${TAG}_L$n/s1; rm -rf "$G"; mkdir -p "$G"
   DEXICL_DV_LAYOUT=$k timeout 1500 $PY -m dex_agent_bench.yam_agent_trial --task-dir "$SIM/tasks_dexverse/$T" --seed 1 --demo --hand sharpa --out "$G" 2>&1 | grep -v -i warning | tail -3
-  pkill -KILL -u "$USER" -P $$ -f 'dexicl/[y]am_server.py' 2>/dev/null
+  pkill -KILL -u "$USER" -P $$ -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
   echo "{\"dv_layout\": $k}" > "$G/dv_layout.json"
   echo "POLICY L$n result: $(cut -c1-160 $G/result.json 2>/dev/null | tr '\n' ' ') | $(tr '\n' ' ' < $G/policy_run.json 2>/dev/null | cut -c1-260)"; grep -h "Traceback" -A12 $G/robot_server.log 2>/dev/null | head -30
 done

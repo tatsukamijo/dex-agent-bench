@@ -23,7 +23,7 @@ export PYTHONPATH=$SIM DEXICL_YAM_WS_ROOT=/scratch/tk3817/claude_tmp/yam_ws/${SL
 mkdir -p "$DEXICL_YAM_WS_ROOT"
 sims() {
   local all mine=""
-  all=$(pgrep -u "$USER" -f 'dexicl/[y]am_server.py') || return 0
+  all=$(pgrep -u "$USER" -f 'dex_agent_bench/[y]am_server.py') || return 0
   for p in $all; do
     q=$p
     while [ -n "$q" ] && [ "$q" != 1 ] && [ "$q" != 0 ]; do

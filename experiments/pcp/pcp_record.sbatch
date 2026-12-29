@@ -32,5 +32,5 @@ stream() {
 stream "$A" & sleep 60
 [ -n "$B" ] && stream "$B" &
 wait
-pkill -KILL -u "$USER" -P $$ -f 'dexicl/[y]am_server.py' 2>/dev/null
+pkill -KILL -u "$USER" -P $$ -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
 echo PCP_RECORD_DONE

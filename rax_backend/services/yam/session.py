@@ -62,7 +62,7 @@ class YamSession:
 
     # ------------------------------------------------------------- environment
     def _build(self):
-        root = T.dexicl_root()
+        root = T.repo_root()
         sys.path.insert(0, str(root / "dex_agent_bench"))          # yam_server.py imports its neighbours by name
         os.environ.update({
             "DEXICL_TRIAL_DIR": str(self.output / "trial"), "DEXICL_SEED": "1",

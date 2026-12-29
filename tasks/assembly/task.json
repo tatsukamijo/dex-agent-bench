@@ -1,7 +1,0 @@
-{
-  "title": "Insert a peg into a tray's socket",
-  "instruction": "Insert the peg into the square socket of the tray until it rests on the bottom.",
-  "scoring": "Success once the peg has stayed inserted in the socket for the required number of control steps (dexicl/assembly_env.py: AssemblyEnv.success).",
-  "run_limit": "180 s of simulated robot time (run_agent_trial --sim-time)",
-  "env": "DEXICL_TASK=assembly"
-}

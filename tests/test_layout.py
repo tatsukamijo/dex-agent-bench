@@ -4,13 +4,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-DIRS = "dex_agent_bench|dexicl|clients|experiments|scripts|tools|tasks_dexverse|rax_backend|docs|reports"
+DIRS = "dex_agent_bench|clients|experiments|scripts|tools|tasks_dexverse|rax_backend|docs|reports"
 PATH = re.compile(r"(?:(?<![\w./-])|(?<=\$SIM/)|(?<=\$HERE/)|(?<=\$HERE/\.\./\.\./)|(?<=\{ROOT\}/))((?:" + DIRS + r")/[\w./-]+\.(?:py|sh|sbatch|html|md|txt|json))(?![\w])")
-MODULE = re.compile(r"-m ((?:dex_agent_bench|dexicl|experiments)[\w.]*)")
+MODULE = re.compile(r"-m ((?:dex_agent_bench|experiments)[\w.]*)")
 OTHER_REPOS = {"scripts/doctor.sh", "scripts/configure_auto_research.py", "scripts/start_auto_research_agent.sh",    # RAX
-               "scripts/make_task_prompt.py", "scripts/record_demos.py", "scripts/convert_usd.py",                   # PCP, DexVerse, Isaac Lab
-               "tools/dataset_packages.py", "tools/runtime_assets.py", "tools/load_pickle.py"}                       # DexJoCo, DexVerse
-SKIP = ("archive/", "third_party/", "rax_backend/patches/", "rax_backend/agent_skills/", "clients/", "tests/")
+               "scripts/make_task_prompt.py", "scripts/record_demos.py", "scripts/convert_usd.py"}                    # PCP, DexVerse, Isaac Lab
+SKIP = ("third_party/", "rax_backend/patches/", "rax_backend/agent_skills/", "clients/", "tests/")
 
 
 def files(*ext):
@@ -29,7 +28,7 @@ class Layout(unittest.TestCase):
             self.assertEqual(r.returncode, 0, f"{f}: {r.stderr}")
 
     def test_named_files_exist(self):
-        missing = [f"{f}: {p}" for f in files(".py", ".sh", ".sbatch", ".md", ".html") for p in PATH.findall((ROOT / f).read_text())
+        missing = [f"{f}: {p}" for f in files(".py", ".sh", ".sbatch", ".md", ".html") for p in PATH.findall(re.sub(r"\[(\w)\]", r"\1", (ROOT / f).read_text()))      # pkill patterns: [y]am_server.py
                    if p not in OTHER_REPOS and not (ROOT / p).exists()]
         self.assertEqual(missing, [])
 
@@ -46,7 +45,7 @@ class Layout(unittest.TestCase):
         missing = []
         for f in files(".py"):
             for n in ast.walk(ast.parse((ROOT / f).read_text())):
-                if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] in ("dexicl", "dex_agent_bench") and not n.level:
+                if isinstance(n, ast.ImportFrom) and (n.module or "").split(".")[0] == "dex_agent_bench" and not n.level:
                     base = ROOT / n.module.replace(".", "/")
                     if not (base.with_suffix(".py").exists() or base.is_dir()):
                         missing.append(f"{f}: {n.module}")
@@ -64,7 +63,7 @@ class Benchmark(unittest.TestCase):
             self.assertTrue(json.loads((ROOT / "tasks_dexverse" / t / "task.json").read_text())["instruction"])
 
     def test_every_client_is_complete(self):
-        for name in ("mujoco", "yam", "yam_sharpa"):
+        for name in ("yam", "yam_sharpa"):
             for f in ("README.md", "robot.py"):
                 self.assertTrue((ROOT / "clients" / name / f).is_file(), f"{name}/{f}")
 

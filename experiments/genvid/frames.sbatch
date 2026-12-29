@@ -24,7 +24,7 @@ for k in $LAYOUTS; do
   n=$(printf %02d "$k"); O=$SIM/runs/genvid/$T/frames/L$n; G=$DEXICL_YAM_WS_ROOT/run_$n; rm -rf "$G" "$O"; mkdir -p "$G" "$O"
   export DEXICL_DV_LAYOUT=$k DEXICL_YAM_REPLAY=$HOLD GENVID_OUT=$O
   timeout 600 $PY -m dex_agent_bench.yam_agent_trial --task-dir "$SIM/tasks_dexverse/$T" --seed 1 --demo --hand sharpa --tactile obs --out "$G" 2>&1 | grep -v -i warning | tail -2
-  pkill -KILL -u "$USER" -P $$ -f 'dexicl/[y]am_server.py' 2>/dev/null
+  pkill -KILL -u "$USER" -P $$ -f 'dex_agent_bench/[y]am_server.py' 2>/dev/null
   echo "FRAME L$n: $(ls $O | tr '\n' ' ')"; grep -h "GENVID\|Traceback" -A6 $G/robot_server.log 2>/dev/null | head -20
 done
 echo GV_FRAMES_DONE
